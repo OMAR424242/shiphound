@@ -21,6 +21,7 @@ It produces a readable terminal report, SARIF 2.1.0 (for the GitHub Security tab
 - A public demo repo with planted flaws showing the Action blocking a PR.
 - One documented trade-off and one documented real bug with its fix and regression test.
 - Published to npm as `vibeguard` (name availability verified; see §12).
+- A Claude skill (`skills/vibeguard/SKILL.md`) that wraps the published CLI so Claude can run scans and fix findings (see §11).
 
 **Fixed constraints:** TypeScript on Node LTS; code scan only in v1; Supabase only in v1; never commit secrets; registry lookups handle rate limits and offline mode gracefully; rules are modular and addable without touching the engine; MIT license.
 
@@ -51,6 +52,7 @@ src/
   reporters/   terminal.ts  sarif.ts
   cli.ts       action.ts                               (thin entry points)
 tests/         unit/  e2e/  fixtures/
+skills/        vibeguard/SKILL.md                      (Claude skill; built last)
 docs/          decisions/  bugs/  superpowers/specs/
 action.yml  dist/  vibeguard.schema.json  LICENSE  README.md
 ```
@@ -211,6 +213,7 @@ CLI: `vibeguard scan [path] [--config <file>] [--fail-on <sev>] [--sarif-file <p
 - **Demo repo `vibeguard-demo` (public):** a small Supabase-style app with planted flaws. One open, never-merged PR introduces the flaws and shows the failing check, PR line annotations and Security tab alerts, with screenshots in the README. A fixed branch shows the green check. Risk: GitHub push protection may reject even a fake Supabase-shaped key; test early and have a fallback.
 - **Trade-off record:** `docs/decisions/0001-real-postgres-parser.md` — accuracy and install weight vs zero dependencies, with the parse-failure behavior. A short second record covers fail-open registry behavior.
 - **Bug record:** `docs/bugs/0001-<slug>.md` describing a **real** bug found while building, with the fix and a regression test written before the fix. The plan reserves an adversarial-testing pass over SQL replay and fingerprint logic. If no real bug surfaces, the closest genuine one is documented; no bug is fabricated.
+- **Claude skill (`skills/vibeguard/SKILL.md`):** a thin wrapper around the published CLI, not a second implementation. It instructs Claude when to run it (security audits of Supabase code, dependency checks, before adding a package), how to run `npx vibeguard scan . --sarif-file <path>`, how to read the output, and how to fix each rule (for example, writing the migration that enables RLS, or moving a key out of client code). It must never print a full secret and must advise rotating any leaked key. It is built last, after the CLI is published, because it calls the published package. Validation is a manual walkthrough against `vulnerable-app` recorded in the README; no extra test infrastructure. The README documents how to install the skill. An MCP server version is out of scope (v2 idea).
 - **README:** one-command quick start, usage, config reference, generated rule list, Action workflow example, network and privacy behavior, limitations, "add a rule in 3 steps", MIT license.
 
 ## 12. Security and operational risks
@@ -244,6 +247,7 @@ Milestones (detailed in the implementation plan):
 7. Action and `dist/`.
 8. Demo repo.
 9. Adversarial-testing pass, docs, README, release.
+10. Claude skill (after the npm publish), with README install section and the recorded walkthrough.
 
 ## 15. Items to verify at plan time
 
@@ -254,3 +258,4 @@ Milestones (detailed in the implementation plan):
 - GitHub push protection behavior on fake Supabase-shaped keys.
 - GitHub repo and Marketplace name availability for `vibeguard`.
 - Current Node LTS lines.
+- Current Claude skill file format and install flow (frontmatter fields, folder location, plugin packaging) before writing `SKILL.md`.
