@@ -2,6 +2,29 @@ import { describe, expect, it } from 'vitest';
 import { parseSql, SqlParseError } from '../../src/extractors/pg.js';
 
 describe('parseSql', () => {
+  it('maps only syntax errors to SqlParseError and rethrows other failures unchanged', async () => {
+    const boom = new Error('wasm failed to load');
+    await expect(parseSql('select 1;', () => Promise.reject(boom))).rejects.toBe(boom);
+    await expect(parseSql('select 1;', () => Promise.reject(boom))).rejects.not.toBeInstanceOf(
+      SqlParseError,
+    );
+  });
+
+  it('parses thousands of statements in linear time with correct lines', async () => {
+    const n = 5000;
+    const sql = Array.from(
+      { length: n },
+      (_, i) => `-- café ☕ padding padding padding ${i}\ninsert into public.t values (${i});`,
+    ).join('\n');
+    expect(sql.length).toBeGreaterThan(300_000);
+    const t0 = performance.now();
+    const stmts = await parseSql(sql);
+    expect(performance.now() - t0).toBeLessThan(1500);
+    expect(stmts).toHaveLength(n);
+    expect(stmts[n - 1]!.line).toBe(2 * n);
+    expect(stmts[0]!.line).toBe(2);
+  });
+
   it('parses a create table statement at line 1', async () => {
     const stmts = await parseSql('create table public.t(id int);');
     expect(stmts).toHaveLength(1);

@@ -1,4 +1,5 @@
-import { parse } from '@libpg-query/parser';
+import { hasSqlDetails, parse } from '@libpg-query/parser';
+import type { ParseResult } from '@pgsql/types';
 
 export interface PgStatement {
   /** Parse-tree node keyed by its type, e.g. `{ CreateStmt: {...} }`. */
@@ -46,34 +47,44 @@ function skipTrivia(sql: string, from: number): number {
   return i;
 }
 
-function lineAt(sql: string, index: number): number {
-  let line = 1;
-  for (let i = sql.indexOf('\n'); i !== -1 && i < index; i = sql.indexOf('\n', i + 1)) line++;
-  return line;
-}
+/** Signature of the underlying library call; see the `parseFn` seam on {@link parseSql}. */
+export type PgParseFn = (sql: string) => Promise<ParseResult>;
 
 /**
  * Parse SQL with the real PostgreSQL parser (libpg-query compiled to WASM).
- * Rejects with {@link SqlParseError} when the SQL is not valid PostgreSQL.
+ * Rejects with {@link SqlParseError} only for SQL syntax errors; any other
+ * failure (e.g. WASM load or init errors) is rethrown unchanged.
+ *
+ * `parseFn` is a test seam for injecting a failing library call. Production
+ * callers must not pass it.
  */
-export async function parseSql(sql: string): Promise<PgStatement[]> {
-  let result;
+export async function parseSql(sql: string, parseFn: PgParseFn = parse): Promise<PgStatement[]> {
+  let result: ParseResult;
   try {
-    result = await parse(sql);
+    result = await parseFn(sql);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    throw new SqlParseError(message, { cause: err });
+    if (hasSqlDetails(err)) throw new SqlParseError(err.message, { cause: err });
+    throw err;
   }
-  // Parser offsets are UTF-8 byte offsets; convert them to string indices.
+  // Parser offsets are UTF-8 byte offsets. Statements arrive in ascending offset
+  // order, so advance byte/char/line cursors forward only (single linear pass).
   const bytes = Buffer.from(sql, 'utf8');
+  let byteCursor = 0;
+  let charCursor = 0;
+  let lineIdx = 0;
+  let line = 1;
   const out: PgStatement[] = [];
   for (const raw of result.stmts ?? []) {
     if (!raw.stmt) continue;
-    const byteOffset = raw.stmt_location ?? 0;
-    const charOffset = bytes.subarray(0, byteOffset).toString('utf8').length;
+    const byteOffset = Math.max(raw.stmt_location ?? 0, byteCursor);
+    charCursor += bytes.toString('utf8', byteCursor, byteOffset).length;
+    byteCursor = byteOffset;
     // stmt_location includes any leading whitespace/comments; skip to the real start.
-    const start = skipTrivia(sql, charOffset);
-    out.push({ node: raw.stmt as Record<string, unknown>, line: lineAt(sql, start) });
+    const start = skipTrivia(sql, charCursor);
+    for (let i = sql.indexOf('\n', lineIdx); i !== -1 && i < start; i = sql.indexOf('\n', i + 1))
+      line++;
+    lineIdx = Math.max(lineIdx, start);
+    out.push({ node: raw.stmt as Record<string, unknown>, line });
   }
   return out;
 }
