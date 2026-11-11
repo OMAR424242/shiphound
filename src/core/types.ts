@@ -1,3 +1,6 @@
+import type { Config } from './config.js';
+import type { RegistryClient } from '../registry/types.js';
+
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 export interface Location {
   file: string;
@@ -67,4 +70,16 @@ export interface ProjectModel {
   schema: SchemaState;
   secrets: SecretCandidate[];
   dependencies: Dependency[];
+}
+
+export interface RuleContext {
+  config: Config;
+  registry: RegistryClient;
+}
+export interface Rule {
+  id: string;
+  title: string;
+  defaultSeverity: Severity;
+  docs: string; // README anchor slug
+  check(model: ProjectModel, ctx: RuleContext): Finding[] | Promise<Finding[]>;
 }
