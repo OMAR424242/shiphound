@@ -59,6 +59,8 @@ export type PgParseFn = (sql: string) => Promise<ParseResult>;
  * callers must not pass it.
  */
 export async function parseSql(sql: string, parseFn: PgParseFn = parse): Promise<PgStatement[]> {
+  // The library throws on empty input; whitespace/comment-only files yield no statements.
+  if (skipTrivia(sql, 0) >= sql.length) return [];
   let result: ParseResult;
   try {
     result = await parseFn(sql);

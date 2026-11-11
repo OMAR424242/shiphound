@@ -66,6 +66,14 @@ describe('parseSql', () => {
     await expect(parseSql('create tabel x')).rejects.toBeInstanceOf(SqlParseError);
   });
 
+  it.each([[''], ['  \n\t'], ['-- only a comment\n'], ['/* a */ -- b\r\n']])(
+    'returns [] without calling the library for trivia-only input %j',
+    async (sql) => {
+      const neverCalled = () => Promise.reject(new Error('library must not be called'));
+      expect(await parseSql(sql, neverCalled)).toEqual([]);
+    },
+  );
+
   it('returns no statements for empty input', async () => {
     expect(await parseSql('  \n-- nothing\n')).toEqual([]);
   });
