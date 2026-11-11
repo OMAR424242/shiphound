@@ -38,6 +38,7 @@
     "vitest": "^5.1.0"
   },
   "dependencies": {
+    "@libpg-query/parser": "^17.6.10",
     "fast-glob": "^3.3.3",
     "ignore": "^7.0.14",
     "smol-toml": "^1.9.1",
