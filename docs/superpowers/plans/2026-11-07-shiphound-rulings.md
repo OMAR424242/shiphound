@@ -1,6 +1,6 @@
-# vibeguard execution rulings and state (copied from the local SDD ledger so other sessions can see it)
+# shiphound (formerly vibeguard) execution rulings and state (copied from the local SDD ledger so other sessions can see it)
 
-Spec: docs/superpowers/specs/2026-11-07-vibeguard-design.md (reachable, binding)
+Spec: docs/superpowers/specs/2026-11-07-shiphound-design.md (reachable, binding)
 Branch: feat/vibeguard-v1 (base main @ 4b91f71)
 
 Ruling: use a plain feature branch `feat/vibeguard-v1`, not a git worktree — repo holds only docs, no parallel work exists, and the path contains a space which complicates tooling — costs nothing if wrong (can be moved to a worktree later).
@@ -34,7 +34,7 @@ Ruling R3: single source `scripts/fake-keys.mjs` (JSDoc-typed) created in T11; `
 Ruling R4: T12 fingerprint key = `${kind}:${variable ?? ''}:${n}` where n is the index among model.secrets entries of the same kind+variable+file; never any secret material — fixes dedup collision.
 Ruling R5: e2e tests use a Vitest `globalSetup` that runs `node scripts/build.mjs` once before e2e files — costs a few seconds per test run.
 Ruling R6: add `.gitattributes` (`* text=auto eol=lf`) in T1; commit `dist/` from T19 onward (not gitignored); builds must be deterministic — spec §10 stale-dist check depends on it.
-Ruling R7: `.gitignore` in T1 includes `dist-smoke/`, `coverage/`, `node_modules/`, `.env`, `*.sarif`, `.superpowers/`, `.vibeguard-cache/`.
+Ruling R7: `.gitignore` in T1 includes `dist-smoke/`, `coverage/`, `node_modules/`, `.env`, `*.sarif`, `.superpowers/`, `.shiphound-cache/`.
 
 User request (mid-turn): put the project on GitHub if safe, and make the session reachable from their other devices. Remote Control turned ON for this session (state "on").
 Ruling R8: create the main `vibeguard` repo as PRIVATE first (only docs tracked, noreply commit email, no secrets); flip to public at release time — reversible, and public is only needed for the demo repo's PR code-scanning. Blocked until `gh` is installed and authenticated (Task 0); creation still needs the user's go-ahead at that moment? No — user already asked for it explicitly; proceed once gh auth works.
@@ -44,3 +44,14 @@ Ruling R8: create the main `vibeguard` repo as PRIVATE first (only docs tracked,
 - No product code yet. Next: Task 0 (check whether node/npm/gh exist in the working environment; if yes skip installs), then Task 1. Task 1's `gh repo create` step is already done: the repo exists, only push.
 - Execution method: superpowers:subagent-driven-development. Stop and ask the user before making the repo public, `npm publish`/tagging, creating the public demo repo, or using any credential.
 - Cosmetic: GitHub repo description has two typos ("slopsqatted", "otput").
+
+## Revision 2 (2026-11-11): pre-build review
+
+The pre-build review led to spec revision 2 (spec §16) and matching plan edits. The user approved the review's fixes, including the README comparison and the Action job summary. They chose the name `shiphound` from candidates checked across npm, PyPI and GitHub.
+
+Ruling R9: rename the project from vibeguard to shiphound. The cost if wrong is low, because no code exists yet. The user renames the GitHub repo in Settings, since this session cannot change repositories. The development branch keeps its session-pinned name `feat/vibeguard-v1-5ifdr9`.
+Ruling R10: Task 0 now targets the cloud Linux session. It needs no winget installs and does not use `gh` to create repositories. The user does every outward-facing GitHub step: renaming, creating the demo repo, and changing visibility.
+Ruling R11: commit trailers come from the session at commit time, not from a hardcoded model name in the plan.
+Ruling R12: severity of `rls-disabled` now depends on the grants found during migration replay, for the reasons in spec §4. It is recorded in ADR 0003 (Task 9).
+Ruling R13: deferred to v1.1: a view `security_invoker` rule, a `user_metadata` policy rule, and a baseline file.
+Superseded by R9 and R10: the "State at handoff" lines above that mention `gh` and the old branch name `feat/vibeguard-v1`.
