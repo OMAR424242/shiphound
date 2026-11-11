@@ -3,11 +3,17 @@
 // so the TS source is imported directly (no tsx/esbuild step needed).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { supportsTypeStripping } from './node-support.mjs';
+
+if (!supportsTypeStripping(process.versions.node)) {
+  console.error('gen-schema requires Node >=22.18 (native TypeScript type stripping)');
+  process.exit(2);
+}
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const target = join(root, 'shiphound.schema.json');
-const { configJsonSchema } = await import(join(root, 'src/core/config.ts'));
+const { configJsonSchema } = await import(pathToFileURL(join(root, 'src/core/config.ts')).href);
 const generated = JSON.stringify(configJsonSchema(), null, 2) + '\n';
 
 if (process.argv.includes('--check')) {

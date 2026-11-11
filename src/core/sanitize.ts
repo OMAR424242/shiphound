@@ -1,5 +1,4 @@
 // C0 controls (incl. ESC, CR, LF, TAB), DEL and C1 controls.
-// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
 
 export function sanitize(value: string, max = 200): string {

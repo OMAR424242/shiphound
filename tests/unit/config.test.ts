@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { supportsTypeStripping } from '../../scripts/node-support.mjs';
 import { ConfigError, loadConfig } from '../../src/core/config.js';
 
 let root: string;
@@ -136,5 +137,14 @@ describe('shiphound.schema.json', () => {
     const r = run('--check');
     expect(r.stderr).toBe('');
     expect(r.status).toBe(0);
+  });
+});
+
+describe('supportsTypeStripping', () => {
+  it('requires Node 22.18 or later', () => {
+    expect(supportsTypeStripping('22.17.0')).toBe(false);
+    expect(supportsTypeStripping('22.18.0')).toBe(true);
+    expect(supportsTypeStripping('24.0.0')).toBe(true);
+    expect(supportsTypeStripping('20.11.0')).toBe(false);
   });
 });
