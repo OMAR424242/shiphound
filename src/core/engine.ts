@@ -2,15 +2,28 @@ import { fingerprint } from './fingerprint.js';
 import { sanitize } from './sanitize.js';
 import type { Finding, ProjectModel, Rule, RuleContext } from './types.js';
 
+function describe(err: unknown): string {
+  try {
+    const msg = (err as { message?: unknown } | null | undefined)?.message;
+    if (msg !== undefined && msg !== null) return String(msg);
+  } catch {
+    // fall through
+  }
+  try {
+    return String(err);
+  } catch {
+    return 'unknown error';
+  }
+}
+
 function ruleError(id: string, err: unknown): Finding {
-  const raw = (err as { message?: unknown } | null | undefined)?.message ?? err;
   return {
     ruleId: 'rule-error',
     severity: 'critical',
     file: '.',
     line: 1,
     diagnostic: true,
-    message: `rule ${id} crashed: ${sanitize(String(raw))}`,
+    message: `rule ${id} crashed: ${sanitize(describe(err))}`,
     fingerprint: fingerprint('rule-error', '.', id),
   };
 }
@@ -18,11 +31,17 @@ function ruleError(id: string, err: unknown): Finding {
 async function runOne(rule: Rule, model: ProjectModel, ctx: RuleContext): Promise<Finding[]> {
   const override = ctx.config.rules[rule.id]?.severity;
   try {
-    const found = await rule.check(model, ctx);
-    return found.map((f) => ({
-      ...f,
-      severity: override ?? (f.severity as Finding['severity'] | undefined) ?? rule.defaultSeverity,
-    }));
+    const found: unknown = await rule.check(model, ctx);
+    if (!Array.isArray(found)) throw new Error('returned non-array');
+    return (found as Finding[]).map((f) =>
+      f.diagnostic === true
+        ? f
+        : {
+            ...f,
+            severity:
+              override ?? (f.severity as Finding['severity'] | undefined) ?? rule.defaultSeverity,
+          },
+    );
   } catch (err) {
     return [ruleError(rule.id, err)];
   }

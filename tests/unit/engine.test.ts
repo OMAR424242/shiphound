@@ -158,6 +158,35 @@ describe('runRules', () => {
   });
 });
 
+describe('runRules robustness', () => {
+  it('never applies the severity override to diagnostic findings', async () => {
+    const r = rule('supabase/a', () => [
+      finding('supabase/a', 'a', 1),
+      { ...finding('supabase/a', 'a', 2), diagnostic: true, severity: 'medium' },
+    ]);
+    const out = await runRules([r], model, ctx({ 'supabase/a': { severity: 'critical' } }));
+    expect(out.map((f) => f.severity)).toEqual(['critical', 'medium']);
+  });
+
+  it('turns a non-array return into a rule-error', async () => {
+    const bad = rule('supabase/bad', () => undefined as unknown as Finding[]);
+    const out = await runRules([bad], model, ctx());
+    expect(out).toHaveLength(1);
+    expect(out[0]?.ruleId).toBe('rule-error');
+    expect(out[0]?.message).toBe('rule supabase/bad crashed: returned non-array');
+  });
+
+  it('survives an unstringifiable rejection and keeps other results', async () => {
+    const bad = rule('deps/bad', () => Promise.reject(Object.create(null)));
+    const good = rule('supabase/good', () => [finding('supabase/good', 'a', 1)]);
+    const out = await runRules([bad, good], model, ctx());
+    expect(out.map((f) => f.ruleId).sort()).toEqual(['rule-error', 'supabase/good']);
+    expect(out.find((f) => f.ruleId === 'rule-error')?.message).toBe(
+      'rule deps/bad crashed: unknown error',
+    );
+  });
+});
+
 describe('allRules', () => {
   it('has well-formed, unique ids', () => {
     const ids = allRules.map((r) => r.id);
