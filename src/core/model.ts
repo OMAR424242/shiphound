@@ -1,3 +1,4 @@
+import { extractDependencies } from '../extractors/manifest.js';
 import { extractSchema } from '../extractors/schema.js';
 import { extractSecrets } from '../extractors/secrets.js';
 import { extractTomlBuckets } from '../extractors/toml.js';
@@ -15,8 +16,15 @@ export async function buildModel(
     schema.buckets.push(...toml.buckets);
     diagnostics.push(...toml.diagnostics);
   }
+  const manifests = extractDependencies(files);
+  diagnostics.push(...manifests.diagnostics);
   return {
-    model: { root, schema, secrets: extractSecrets(files, config), dependencies: [] },
+    model: {
+      root,
+      schema,
+      secrets: extractSecrets(files, config),
+      dependencies: manifests.dependencies,
+    },
     diagnostics,
   };
 }
