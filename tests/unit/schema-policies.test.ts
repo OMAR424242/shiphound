@@ -30,8 +30,23 @@ describe('policies', () => {
         roles: ['anon'],
         usingTrue: true,
         checkTrue: false,
+        permissive: true,
         at: { file: 'm/000.sql', line: 2 },
       },
+    ]);
+  });
+
+  it('records permissive: false only for AS RESTRICTIVE', async () => {
+    const s = await schemaOf(
+      NOTES +
+        'create policy r on notes as restrictive for select to anon using (true);\n' +
+        'create policy d on notes for select to anon using (true);\n' +
+        'create policy e on notes as permissive for select to anon using (true);',
+    );
+    expect(s.policies.map((p) => [p.name, p.permissive])).toEqual([
+      ['r', false],
+      ['d', true],
+      ['e', true],
     ]);
   });
 

@@ -1,11 +1,8 @@
 import { fingerprint } from '../../core/fingerprint.js';
 import type { Finding, Rule, Severity, TableInfo } from '../../core/types.js';
+import { ident } from './sql-ident.js';
 
 const ID = 'supabase/rls-disabled';
-
-function ident(s: string): string {
-  return /^[a-z_][a-z0-9_]*$/.test(s) ? s : `"${s.replaceAll('"', '""')}"`;
-}
 
 function describe(t: TableInfo, qualified: string): { severity: Severity; message: string } {
   if (t.grantedTo.size > 0) {

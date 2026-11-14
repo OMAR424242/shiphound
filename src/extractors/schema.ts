@@ -165,6 +165,8 @@ const onCreatePolicyStmt: Handler = (body, ctx) => {
     roles,
     usingTrue: isConstTrue(body.qual),
     checkTrue: isConstTrue(body.with_check),
+    // The AST omits `permissive` for AS RESTRICTIVE and sets it true otherwise.
+    permissive: body.permissive === true,
     at: { file: ctx.file, line: ctx.line },
   });
 };

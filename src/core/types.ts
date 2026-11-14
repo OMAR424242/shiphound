@@ -41,6 +41,7 @@ export interface PolicyInfo {
   roles: string[]; // [] means PUBLIC
   usingTrue: boolean;
   checkTrue: boolean;
+  permissive: boolean; // false for AS RESTRICTIVE
   at: Location;
 }
 export interface BucketInfo {
