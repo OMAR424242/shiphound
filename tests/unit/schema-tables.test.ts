@@ -167,7 +167,6 @@ describe('non-table objects and CTAS', () => {
     'alter sequence t set schema x;',
     'drop view t;',
     'drop index t;',
-    'alter view t2 rename to t;',
   ])('leaves table t untouched: %s', async (stmt) => {
     const t = await run(
       sql('a.sql', 'create table t (a int);\nalter table t enable row level security;\n' + stmt),
@@ -176,6 +175,18 @@ describe('non-table objects and CTAS', () => {
     const info = t.get('public.t');
     expect(info?.rlsEnabled).toBe(true);
     expect(info?.at).toEqual({ file: 'a.sql', line: 1 });
+  });
+
+  it('view rename does not overwrite an existing table', async () => {
+    const t = await run(
+      sql(
+        'a.sql',
+        'create table t (a int); alter table t enable row level security;\ncreate table t2 (a int);\nalter view t2 rename to t;',
+      ),
+    );
+    expect(t.get('public.t')?.rlsEnabled).toBe(true);
+    expect(t.get('public.t')?.at).toEqual({ file: 'a.sql', line: 1 });
+    expect(t.has('public.t2')).toBe(true);
   });
 
   it('create table as registers a table that can later enable RLS', async () => {
