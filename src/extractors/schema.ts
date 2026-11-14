@@ -33,8 +33,10 @@ function rekey(ctx: ReplayContext, table: TableInfo, schema: string, name: strin
   ctx.state.tables.set(keyOf(schema, name), table);
 }
 
-const onCreateStmt: Handler = (body, ctx) => {
-  const rel: (RangeVarLike & { relpersistence?: string }) | undefined = body.relation;
+function registerTable(
+  rel: (RangeVarLike & { relpersistence?: string }) | undefined,
+  ctx: ReplayContext,
+): void {
   if (!rel?.relname || rel.relpersistence === 't') return;
   const schema = rel.schemaname ?? DEFAULT_SCHEMA;
   const key = keyOf(schema, rel.relname);
@@ -47,6 +49,13 @@ const onCreateStmt: Handler = (body, ctx) => {
     grantedTo: new Set(),
     defaultsRevoked: false,
   });
+}
+
+const onCreateStmt: Handler = (body, ctx) => registerTable(body.relation, ctx);
+
+const onCreateTableAsStmt: Handler = (body, ctx) => {
+  if (body.objtype !== 'OBJECT_TABLE') return;
+  registerTable(body.into?.rel, ctx);
 };
 
 const onAlterTableStmt: Handler = (body, ctx) => {
@@ -87,6 +96,7 @@ const onAlterObjectSchemaStmt: Handler = (body, ctx) => {
 /** One handler per statement node type; later tasks register more. */
 const handlers: Record<string, Handler> = {
   CreateStmt: onCreateStmt,
+  CreateTableAsStmt: onCreateTableAsStmt,
   AlterTableStmt: onAlterTableStmt,
   DropStmt: onDropStmt,
   RenameStmt: onRenameStmt,

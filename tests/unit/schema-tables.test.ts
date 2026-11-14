@@ -159,6 +159,44 @@ describe('extractSchema tables and RLS', () => {
   });
 });
 
+describe('non-table objects and CTAS', () => {
+  it.each([
+    'alter table t rename column a to b;',
+    'alter index t rename to j;',
+    'alter view t rename to w;',
+    'alter sequence t set schema x;',
+    'drop view t;',
+    'drop index t;',
+    'alter view t2 rename to t;',
+  ])('leaves table t untouched: %s', async (stmt) => {
+    const t = await run(
+      sql('a.sql', 'create table t (a int);\nalter table t enable row level security;\n' + stmt),
+    );
+    expect([...t.keys()]).toEqual(['public.t']);
+    const info = t.get('public.t');
+    expect(info?.rlsEnabled).toBe(true);
+    expect(info?.at).toEqual({ file: 'a.sql', line: 1 });
+  });
+
+  it('create table as registers a table that can later enable RLS', async () => {
+    const a = await run(sql('a.sql', '\ncreate table public.r as select 1 as x;'));
+    expect(a.get('public.r')?.rlsEnabled).toBe(false);
+    expect(a.get('public.r')?.at.line).toBe(2);
+    const b = await run(
+      sql('a.sql', 'create table public.r as select 1 as x;'),
+      sql('b.sql', 'alter table r enable row level security;'),
+    );
+    expect(b.get('public.r')?.rlsEnabled).toBe(true);
+  });
+
+  it('excludes temp CTAS and materialized views', async () => {
+    const t = await run(
+      sql('a.sql', 'create temp table q as select 1; create materialized view m as select 1;'),
+    );
+    expect(t.size).toBe(0);
+  });
+});
+
 describe('buildModel', () => {
   it('wires the schema extractor and root', async () => {
     const { model, diagnostics } = await buildModel(
