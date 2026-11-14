@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest';
+import { extractSchema } from '../../src/extractors/schema.js';
+import { buildModel } from '../../src/core/model.js';
+import { fingerprint } from '../../src/core/fingerprint.js';
+import type { ScannedFile } from '../../src/core/types.js';
+
+const sql = (path: string, text: string): ScannedFile => ({
+  path,
+  absPath: `/r/${path}`,
+  kind: 'sql',
+  text,
+  tracked: true,
+});
+const run = async (...files: ScannedFile[]) => (await extractSchema(files)).schema.tables;
+
+describe('extractSchema tables and RLS', () => {
+  it('enable in a later file sets rlsEnabled', async () => {
+    const t = await run(
+      sql('a/001.sql', 'create table notes (id int);'),
+      sql('a/002.sql', 'alter table notes enable row level security;'),
+    );
+    expect(t.get('public.notes')?.rlsEnabled).toBe(true);
+  });
+
+  it('never enabled stays false at the correct line and file, with R14 defaults', async () => {
+    const t = await run(sql('a/001.sql', '-- hi\n\ncreate table notes (id int);'));
+    const n = t.get('public.notes');
+    expect(n?.rlsEnabled).toBe(false);
+    expect(n?.at).toEqual({ file: 'a/001.sql', line: 3 });
+    expect(n?.grantedTo.size).toBe(0);
+    expect(n?.defaultsRevoked).toBe(false);
+  });
+
+  it('keys quoted, qualified and default-schema names', async () => {
+    const t = await run(
+      sql(
+        'a.sql',
+        'create table if not exists "public"."Notes" (a int);\ncreate table x (a int);\ncreate table other.x (a int);',
+      ),
+    );
+    expect([...t.keys()].sort()).toEqual(['other.x', 'public.Notes', 'public.x']);
+  });
+
+  it('excludes temp tables', async () => {
+    const t = await run(sql('a.sql', 'create temp table t (a int); create table u (a int);'));
+    expect([...t.keys()]).toEqual(['public.u']);
+  });
+
+  it('ignores comments mentioning enable row level security', async () => {
+    const t = await run(
+      sql(
+        'a.sql',
+        'create table x (a int);\n-- alter table x enable row level security;\n/* alter table x enable row level security; */',
+      ),
+    );
+    expect(t.get('public.x')?.rlsEnabled).toBe(false);
+  });
+
+  it('CRLF gives the same line numbers as LF', async () => {
+    const lf = await run(sql('a.sql', 'select 1;\n\ncreate table x (a int);'));
+    const crlf = await run(sql('a.sql', 'select 1;\r\n\r\ncreate table x (a int);'));
+    expect(lf.get('public.x')?.at.line).toBe(3);
+    expect(crlf.get('public.x')?.at.line).toBe(3);
+  });
+
+  it('ONLY form enables, later disable turns it off', async () => {
+    const t = await run(
+      sql('1.sql', 'create table x (a int); alter table only x enable row level security;'),
+      sql('2.sql', 'alter table x disable row level security;'),
+    );
+    expect(t.get('public.x')?.rlsEnabled).toBe(false);
+  });
+
+  it('drop table removes tables, including multiple and IF EXISTS', async () => {
+    const t = await run(
+      sql(
+        'a.sql',
+        'create table a (i int); create table s.b (i int); create table c (i int);\ndrop table a, s.b; drop table if exists nope;',
+      ),
+    );
+    expect([...t.keys()]).toEqual(['public.c']);
+  });
+
+  it('rename re-keys and keeps at', async () => {
+    const t = await run(
+      sql('1.sql', 'create table a (i int);\nalter table a rename to b;'),
+      sql('2.sql', 'alter table b enable row level security;'),
+    );
+    expect(t.has('public.a')).toBe(false);
+    const b = t.get('public.b');
+    expect(b?.rlsEnabled).toBe(true);
+    expect(b?.name).toBe('b');
+    expect(b?.at).toEqual({ file: '1.sql', line: 1 });
+  });
+
+  it('set schema re-keys', async () => {
+    const t = await run(sql('a.sql', 'create table x (a int); alter table x set schema private;'));
+    expect([...t.keys()]).toEqual(['private.x']);
+    expect(t.get('private.x')?.schema).toBe('private');
+  });
+
+  it('alter or rename on unknown table is a no-op', async () => {
+    const t = await run(
+      sql(
+        'a.sql',
+        'alter table g enable row level security; alter table g rename to h; alter table g set schema z;',
+      ),
+    );
+    expect(t.size).toBe(0);
+  });
+
+  it('create if not exists keeps the original entry', async () => {
+    const t = await run(
+      sql('a.sql', 'create table x (a int);\ncreate table if not exists x (a int);'),
+    );
+    expect(t.get('public.x')?.at.line).toBe(1);
+  });
+
+  it('dollar-quoted DO block creates nothing', async () => {
+    const t = await run(sql('a.sql', "do $$ begin execute 'create table z (a int)'; end $$;"));
+    expect(t.size).toBe(0);
+  });
+
+  it('broken file yields one parse-error and is skipped', async () => {
+    const { schema, diagnostics } = await extractSchema([
+      sql('1.sql', 'create table x (a int);'),
+      sql('2.sql', 'create tabel secret_token_abc ((;'),
+    ]);
+    expect(schema.tables.has('public.x')).toBe(true);
+    expect(diagnostics).toEqual([
+      {
+        ruleId: 'parse-error',
+        severity: 'medium',
+        diagnostic: true,
+        file: '2.sql',
+        line: 1,
+        message: 'could not parse SQL; file skipped',
+        fingerprint: fingerprint('parse-error', '2.sql', 'sql'),
+      },
+    ]);
+  });
+
+  it('replays by code-unit path order (002 before 010; uppercase before lowercase)', async () => {
+    const t = await run(
+      sql('m/010_b.sql', 'alter table x enable row level security;'),
+      sql('m/002_a.sql', 'create table x (a int);'),
+    );
+    expect(t.get('public.x')?.rlsEnabled).toBe(true);
+    const u = await run(
+      sql('b.sql', 'alter table x enable row level security;'),
+      sql('B.sql', 'create table x (a int);'),
+    );
+    expect(u.get('public.x')?.rlsEnabled).toBe(true);
+  });
+
+  it('ignores non-sql files', async () => {
+    const t = await run({ ...sql('a.txt', 'create table x (a int);'), kind: 'text' });
+    expect(t.size).toBe(0);
+  });
+});
+
+describe('buildModel', () => {
+  it('wires the schema extractor and root', async () => {
+    const { model, diagnostics } = await buildModel(
+      [sql('a.sql', 'create table x (a int);')],
+      {} as never,
+      '/repo',
+    );
+    expect(diagnostics).toEqual([]);
+    expect(model.root).toBe('/repo');
+    expect(model.schema.tables.has('public.x')).toBe(true);
+    expect(model.secrets).toEqual([]);
+    expect(model.dependencies).toEqual([]);
+    expect((await buildModel([], {} as never)).model.root).toBe('');
+  });
+});
