@@ -33,28 +33,32 @@
       "description": "Glob patterns of paths to skip.",
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "string",
+        "minLength": 1
       }
     },
     "clientGlobs": {
       "description": "Glob patterns of files treated as client code.",
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "string",
+        "minLength": 1
       }
     },
     "serverGlobs": {
       "description": "Glob patterns of files treated as server code.",
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "string",
+        "minLength": 1
       }
     },
     "allowPackages": {
       "description": "Package names or globs exempt from package checks.",
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "string",
+        "minLength": 1
       }
     },
     "rules": {

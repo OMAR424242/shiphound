@@ -103,6 +103,15 @@ describe('loadConfig errors', () => {
     await expect(loadConfig({ root })).rejects.toThrow(/rules\.x\.severity/);
   });
 
+  it('rejects empty glob and package strings', async () => {
+    for (const key of ['clientGlobs', 'serverGlobs', 'ignore', 'allowPackages']) {
+      await writeCfg({ [key]: ['ok/**', ''] });
+      const err = await loadConfig({ root }).catch((e: unknown) => e);
+      expect(err, key).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toContain(`${key}.1`);
+    }
+  });
+
   it('rejects bad minPackageAgeDays', async () => {
     for (const v of [-1, 1.5, '3']) {
       await writeCfg({ minPackageAgeDays: v });

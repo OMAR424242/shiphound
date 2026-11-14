@@ -4,10 +4,25 @@ import { redact } from '../core/redact.js';
 import type { FileKind, ScannedFile, SecretCandidate } from '../core/types.js';
 
 // Regex sources below are detection patterns, not key material.
-const JWT = /eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
-const SECRET_KEY = /sb_secret_[A-Za-z0-9_-]{10,}/g;
-const SERVICE_ROLE_IDENT = /\b[A-Z0-9_]*SERVICE_ROLE[A-Z0-9_]*\b/g;
-const SERVER_ONLY_IMPORT = /\bimport\s+(['"])server-only\1/;
+// The lookbehinds allow at most one match start per run of key characters, which
+// keeps matching linear on long runs such as repeated `eyJ` (no quadratic backtracking).
+const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
+const SECRET_KEY = /(?<![A-Za-z0-9_-])sb_secret_[A-Za-z0-9_-]{10,}/g;
+// Equivalent to /\b[A-Z0-9_]*SERVICE_ROLE[A-Z0-9_]*\b/g, done as a scan over whole words
+// because that regex backtracks quadratically on a long upper-case word with a lower-case tail.
+const WORD = /\w+/g;
+const UPPER_IDENT = /^[A-Z0-9_]+$/;
+
+function* serviceRoleIdentifiers(text: string): Generator<{ ident: string; offset: number }> {
+  if (!text.includes('SERVICE_ROLE')) return;
+  for (const m of text.matchAll(WORD)) {
+    if (m[0].includes('SERVICE_ROLE') && UPPER_IDENT.test(m[0])) {
+      yield { ident: m[0], offset: m.index };
+    }
+  }
+}
+// `[ \t]*` rather than `\s*` so `^` cannot span lines (keeps blank-line runs linear).
+const SERVER_ONLY_IMPORT = /^[ \t]*import\s+(['"])server-only\1/m;
 const ENV_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)=(.*)$/;
 const ENV_TEMPLATE_SUFFIXES = ['.example', '.sample', '.template'];
 const PUBLIC_PREFIXES = [
@@ -19,7 +34,7 @@ const PUBLIC_PREFIXES = [
   'PUBLIC_',
   'GATSBY_',
 ];
-const LITERAL_KINDS: ReadonlySet<FileKind> = new Set(['source', 'text', 'toml', 'manifest']);
+const LITERAL_KINDS: ReadonlySet<FileKind> = new Set(['source', 'text', 'toml', 'manifest', 'sql']);
 
 type Matcher = (path: string) => boolean;
 
@@ -64,23 +79,57 @@ function lineCursor(text: string): (offset: number) => number {
   };
 }
 
-/** The leading `"use client"` / `"use server"` directive, after whitespace and comments. */
-function leadingDirective(text: string): 'client' | 'server' | undefined {
-  let i = 0;
+/** Index just past leading whitespace, line comments and block comments; -1 if a block comment never closes. */
+function skipTrivia(text: string, from: number): number {
+  let i = from;
   for (;;) {
     while (i < text.length && /\s/.test(text.charAt(i))) i++;
     if (text.startsWith('//', i)) {
       const end = text.indexOf('\n', i);
-      if (end === -1) return undefined;
-      i = end + 1;
+      i = end === -1 ? text.length : end + 1;
     } else if (text.startsWith('/*', i)) {
       const end = text.indexOf('*/', i + 2);
-      if (end === -1) return undefined;
+      if (end === -1) return -1;
       i = end + 2;
-    } else break;
+    } else return i;
   }
-  const m = /^(['"])use (client|server)\1[ \t]*(?:;|\r?\n|$)/.exec(text.slice(i, i + 20));
-  return m?.[2] as 'client' | 'server' | undefined;
+}
+
+const DIRECTIVE_STRING = /(['"])([^'"\\\n]*)\1/y;
+
+/**
+ * The `"use client"` / `"use server"` directive in the file's directive prologue: after an
+ * optional `#!` line, whitespace and comments, and any other prologue strings such as
+ * `'use strict';`. Each directive may be followed by `;` and a trailing comment.
+ */
+function leadingDirective(text: string): 'client' | 'server' | undefined {
+  let i = 0;
+  if (text.startsWith('#!')) {
+    const end = text.indexOf('\n');
+    i = end === -1 ? text.length : end + 1;
+  }
+  for (;;) {
+    i = skipTrivia(text, i);
+    if (i === -1) return undefined;
+    DIRECTIVE_STRING.lastIndex = i;
+    const m = DIRECTIVE_STRING.exec(text);
+    if (!m) return undefined;
+    i = DIRECTIVE_STRING.lastIndex;
+    // The string must end its statement: `;`, a newline, a comment, `}` or end of file.
+    while (text.charAt(i) === ' ' || text.charAt(i) === '\t') i++;
+    const next = text.charAt(i);
+    const ends =
+      next === '' ||
+      next === ';' ||
+      next === '\n' ||
+      next === '\r' ||
+      text.startsWith('//', i) ||
+      text.startsWith('/*', i);
+    if (!ends) return undefined;
+    if (m[2] === 'use client') return 'client';
+    if (m[2] === 'use server') return 'server';
+    if (next === ';') i++;
+  }
 }
 
 function hasPublicPrefix(identifier: string): boolean {
@@ -99,12 +148,12 @@ function envValue(raw: string): string {
     const end = v.indexOf(quote, 1);
     return end === -1 ? v.slice(1) : v.slice(1, end);
   }
-  return v.replace(/\s+#.*$/, '').trim();
+  return v.replace(/\s#.*$/, '').trim();
 }
 
 function envLiterals(file: ScannedFile): SecretCandidate[] {
   const out: SecretCandidate[] = [];
-  file.text.split('\n').forEach((lineText, idx) => {
+  file.text.split(/\r?\n/).forEach((lineText, idx) => {
     const m = ENV_LINE.exec(lineText);
     if (!m) return;
     const value = envValue(m[2] ?? '');
@@ -150,13 +199,12 @@ export function extractSecrets(files: ScannedFile[], config: Config): SecretCand
         return clientFile;
       };
       const seen = new Set<string>();
-      for (const m of file.text.matchAll(SERVICE_ROLE_IDENT)) {
-        const ident = m[0];
+      for (const { ident, offset } of serviceRoleIdentifiers(file.text)) {
         if (seen.has(ident)) continue;
         seen.add(ident);
         if (hasPublicPrefix(ident) || isClientFile()) {
           hits.push({
-            offset: m.index,
+            offset,
             candidate: { kind: 'client-ref', redacted: ident, variable: ident },
           });
         }

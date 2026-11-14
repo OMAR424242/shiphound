@@ -51,14 +51,40 @@ describe('extractSecrets: code-literal', () => {
     ]);
   });
 
-  it('scans toml and manifest files too', () => {
+  it('scans toml, manifest and sql files too', () => {
     const jwt = fakeServiceRoleJwt();
     const out = run([
       file('supabase/config.toml', `key = "${jwt}"`, 'toml'),
       file('package.json', `{"k": "${jwt}"}`, 'manifest'),
-      file('migrations/1.sql', `-- ${jwt}`, 'sql'),
+      file(
+        'supabase/migrations/x.sql',
+        `select net.http_post(\n  url := 'https://x.supabase.co/functions/v1/f',\n  headers := '{"Authorization": "Bearer ${jwt}"}'::jsonb\n);`,
+        'sql',
+      ),
     ]);
-    expect(out.map((c) => c.at.file)).toEqual(['supabase/config.toml', 'package.json']);
+    expect(out.map((c) => [c.kind, c.at.file, c.at.line])).toEqual([
+      ['code-literal', 'supabase/config.toml', 1],
+      ['code-literal', 'package.json', 1],
+      ['code-literal', 'supabase/migrations/x.sql', 3],
+    ]);
+  });
+
+  it('runs in linear time on long runs that look like key prefixes', () => {
+    const size = 256 * 1024;
+    const inputs = [
+      'eyJ'.repeat(size / 3),
+      ('sb_' + 'secret_').repeat(size / 10),
+      'SERVICE_ROLE'.repeat(size / 12) + 'x',
+    ];
+    for (const text of inputs) {
+      const start = performance.now();
+      run([file('src/big.ts', `"use client";\n${text}`)]);
+      expect(performance.now() - start).toBeLessThan(1000);
+    }
+    const env = `K=a${' '.repeat(size)}b`;
+    const start = performance.now();
+    run([file('.env', env, 'env'), file('src/s.ts', '\n'.repeat(size) + 'x')]);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 
   it('never throws on a malformed JWT payload', () => {
@@ -96,6 +122,26 @@ describe('extractSecrets: client-ref', () => {
     expect(run([file('components/A.tsx', text)])).toHaveLength(1);
   });
 
+  it('skips a shebang, prologue directives and a trailing comment', () => {
+    for (const head of [
+      '#!/usr/bin/env node\n"use client";\n',
+      "'use strict';\n'use client'\n",
+      '"use client" // c\n',
+      '"use client"; /* c */\n',
+    ]) {
+      expect(run([file('src/a.tsx', head + REF)]), head).toHaveLength(1);
+    }
+  });
+
+  it('finds the directive after a long leading comment', () => {
+    const text = `/* ${'x'.repeat(100)} */\n'use client';\n${REF}`;
+    expect(run([file('src/a.tsx', text)])).toHaveLength(1);
+  });
+
+  it('ignores a directive string that is part of an expression', () => {
+    expect(run([file('src/a.tsx', `"use client".trim();\n${REF}`)])).toEqual([]);
+  });
+
   it('ignores a "use client" that is not the first statement', () => {
     const text = `import x from 'y';\n"use client";\n${REF}`;
     expect(run([file('components/A.tsx', text)])).toEqual([]);
@@ -129,6 +175,17 @@ describe('extractSecrets: client-ref', () => {
     expect(run([file('src/a.ts', text)], cfg({ clientGlobs: ['src/**'] }))).toEqual([]);
     const dq = `"use client";\nimport "server-only";\n${REF}`;
     expect(run([file('src/a.ts', dq)], cfg({ clientGlobs: ['src/**'] }))).toEqual([]);
+  });
+
+  it('does not treat a commented-out server-only import as a server marker', () => {
+    for (const marker of [
+      "// import 'server-only';",
+      "/* import 'server-only' */",
+      "x(); import 'server-only';",
+    ]) {
+      const text = `"use client";\n${marker}\n${REF}`;
+      expect(run([file('src/a.tsx', text)]), marker).toHaveLength(1);
+    }
   });
 
   it('treats a leading "use server" directive as a server marker', () => {
@@ -187,6 +244,17 @@ describe('extractSecrets: env-literal', () => {
       ['env-literal', 4, 'SINGLE'],
     ]);
     expect(out[0]?.redacted).toBe('eyJhbG…[redacted]');
+  });
+
+  it('parses CRLF .env files', () => {
+    const jwt = fakeServiceRoleJwt();
+    const text = `A="${jwt}"\r\nB=${jwt}\r\nC=${fakeSecretKey()} # c\r\n`;
+    const out = run([file('.env', text, 'env')]);
+    expect(out.map((c) => [c.at.line, c.variable])).toEqual([
+      [1, 'A'],
+      [2, 'B'],
+      [3, 'C'],
+    ]);
   });
 
   it('ignores .env.example, .env.sample and .env.template', () => {

@@ -23,6 +23,7 @@ export const CONFIG_FILE_NAME = 'shiphound.config.json';
 
 const severity = z.enum(['critical', 'high', 'medium', 'low']);
 const globs = z.array(z.string());
+const nonEmptyGlobs = z.array(z.string().min(1));
 
 /** Shape of `shiphound.config.json`: every key optional, unknown keys rejected. */
 export const configFileSchema = z.strictObject({
@@ -35,10 +36,12 @@ export const configFileSchema = z.strictObject({
     .optional()
     .describe('Packages published more recently than this many days are flagged.'),
   exposedSchemas: globs.optional().describe('Postgres schemas exposed through the API.'),
-  ignore: globs.optional().describe('Glob patterns of paths to skip.'),
-  clientGlobs: globs.optional().describe('Glob patterns of files treated as client code.'),
-  serverGlobs: globs.optional().describe('Glob patterns of files treated as server code.'),
-  allowPackages: globs.optional().describe('Package names or globs exempt from package checks.'),
+  ignore: nonEmptyGlobs.optional().describe('Glob patterns of paths to skip.'),
+  clientGlobs: nonEmptyGlobs.optional().describe('Glob patterns of files treated as client code.'),
+  serverGlobs: nonEmptyGlobs.optional().describe('Glob patterns of files treated as server code.'),
+  allowPackages: nonEmptyGlobs
+    .optional()
+    .describe('Package names or globs exempt from package checks.'),
   rules: z
     .record(
       z.string(),
