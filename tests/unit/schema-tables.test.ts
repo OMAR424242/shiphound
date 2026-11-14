@@ -3,6 +3,7 @@ import { extractSchema } from '../../src/extractors/schema.js';
 import { buildModel } from '../../src/core/model.js';
 import { fingerprint } from '../../src/core/fingerprint.js';
 import type { ScannedFile } from '../../src/core/types.js';
+import { testConfig } from '../helpers/config.js';
 
 const sql = (path: string, text: string): ScannedFile => ({
   path,
@@ -212,7 +213,7 @@ describe('buildModel', () => {
   it('wires the schema extractor and root', async () => {
     const { model, diagnostics } = await buildModel(
       [sql('a.sql', 'create table x (a int);')],
-      {} as never,
+      testConfig(),
       '/repo',
     );
     expect(diagnostics).toEqual([]);
@@ -220,6 +221,6 @@ describe('buildModel', () => {
     expect(model.schema.tables.has('public.x')).toBe(true);
     expect(model.secrets).toEqual([]);
     expect(model.dependencies).toEqual([]);
-    expect((await buildModel([], {} as never)).model.root).toBe('');
+    expect((await buildModel([], testConfig())).model.root).toBe('');
   });
 });

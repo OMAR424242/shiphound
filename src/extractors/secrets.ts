@@ -1,0 +1,173 @@
+import picomatch from 'picomatch';
+import type { Config } from '../core/config.js';
+import { redact } from '../core/redact.js';
+import type { FileKind, ScannedFile, SecretCandidate } from '../core/types.js';
+
+// Regex sources below are detection patterns, not key material.
+const JWT = /eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
+const SECRET_KEY = /sb_secret_[A-Za-z0-9_-]{10,}/g;
+const SERVICE_ROLE_IDENT = /\b[A-Z0-9_]*SERVICE_ROLE[A-Z0-9_]*\b/g;
+const SERVER_ONLY_IMPORT = /\bimport\s+(['"])server-only\1/;
+const ENV_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)=(.*)$/;
+const ENV_TEMPLATE_SUFFIXES = ['.example', '.sample', '.template'];
+const PUBLIC_PREFIXES = [
+  'NEXT_PUBLIC_',
+  'VITE_',
+  'EXPO_PUBLIC_',
+  'REACT_APP_',
+  'NUXT_PUBLIC_',
+  'PUBLIC_',
+  'GATSBY_',
+];
+const LITERAL_KINDS: ReadonlySet<FileKind> = new Set(['source', 'text', 'toml', 'manifest']);
+
+type Matcher = (path: string) => boolean;
+
+function matcher(globs: string[]): Matcher {
+  return globs.length === 0 ? () => false : picomatch(globs, { dot: true });
+}
+
+/** True when the JWT's base64url payload decodes to JSON with `role === 'service_role'`. */
+function isServiceRoleJwt(jwt: string): boolean {
+  const payload = jwt.split('.')[1] ?? ''; // always present: the JWT regex requires it
+  try {
+    const decoded: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return (
+      typeof decoded === 'object' &&
+      decoded !== null &&
+      (decoded as Record<string, unknown>).role === 'service_role'
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Redacted service-role credentials in `text`, with their offsets. Raw values stay local. */
+function findCredentials(text: string): { offset: number; redacted: string }[] {
+  const hits: { offset: number; redacted: string }[] = [];
+  for (const m of text.matchAll(JWT)) {
+    if (isServiceRoleJwt(m[0])) hits.push({ offset: m.index, redacted: redact(m[0]) });
+  }
+  for (const m of text.matchAll(SECRET_KEY)) {
+    hits.push({ offset: m.index, redacted: redact(m[0]) });
+  }
+  return hits.sort((a, b) => a.offset - b.offset);
+}
+
+/** Maps non-decreasing offsets to 1-based lines in a single forward pass. */
+function lineCursor(text: string): (offset: number) => number {
+  let pos = 0;
+  let line = 1;
+  return (offset) => {
+    for (; pos < offset; pos++) if (text.charCodeAt(pos) === 10) line++;
+    return line;
+  };
+}
+
+/** The leading `"use client"` / `"use server"` directive, after whitespace and comments. */
+function leadingDirective(text: string): 'client' | 'server' | undefined {
+  let i = 0;
+  for (;;) {
+    while (i < text.length && /\s/.test(text.charAt(i))) i++;
+    if (text.startsWith('//', i)) {
+      const end = text.indexOf('\n', i);
+      if (end === -1) return undefined;
+      i = end + 1;
+    } else if (text.startsWith('/*', i)) {
+      const end = text.indexOf('*/', i + 2);
+      if (end === -1) return undefined;
+      i = end + 2;
+    } else break;
+  }
+  const m = /^(['"])use (client|server)\1[ \t]*(?:;|\r?\n|$)/.exec(text.slice(i, i + 20));
+  return m?.[2] as 'client' | 'server' | undefined;
+}
+
+function hasPublicPrefix(identifier: string): boolean {
+  return PUBLIC_PREFIXES.some((p) => identifier.startsWith(p));
+}
+
+function isTemplateEnv(path: string): boolean {
+  return ENV_TEMPLATE_SUFFIXES.some((s) => path.endsWith(s));
+}
+
+/** Unquoted, single- or double-quoted value; unquoted values drop a ` # comment`. */
+function envValue(raw: string): string {
+  const v = raw.trim();
+  const quote = v.charAt(0);
+  if (quote === '"' || quote === "'") {
+    const end = v.indexOf(quote, 1);
+    return end === -1 ? v.slice(1) : v.slice(1, end);
+  }
+  return v.replace(/\s+#.*$/, '').trim();
+}
+
+function envLiterals(file: ScannedFile): SecretCandidate[] {
+  const out: SecretCandidate[] = [];
+  file.text.split('\n').forEach((lineText, idx) => {
+    const m = ENV_LINE.exec(lineText);
+    if (!m) return;
+    const value = envValue(m[2] ?? '');
+    if (value === '') return;
+    for (const hit of findCredentials(value)) {
+      out.push({
+        kind: 'env-literal',
+        at: { file: file.path, line: idx + 1 },
+        redacted: hit.redacted,
+        variable: m[1],
+      });
+    }
+  });
+  return out;
+}
+
+export function extractSecrets(files: ScannedFile[], config: Config): SecretCandidate[] {
+  const isClientPath = matcher(config.clientGlobs);
+  const isServerPath = matcher(config.serverGlobs);
+  const out: SecretCandidate[] = [];
+
+  for (const file of files) {
+    if (file.kind === 'env') {
+      if (file.tracked && !isTemplateEnv(file.path)) out.push(...envLiterals(file));
+      continue;
+    }
+    if (!LITERAL_KINDS.has(file.kind)) continue;
+
+    const hits: { offset: number; candidate: Omit<SecretCandidate, 'at'> }[] = [];
+    for (const c of findCredentials(file.text)) {
+      hits.push({ offset: c.offset, candidate: { kind: 'code-literal', redacted: c.redacted } });
+    }
+
+    if (file.kind === 'source') {
+      let clientFile: boolean | undefined;
+      const isClientFile = (): boolean => {
+        if (clientFile === undefined) {
+          const directive = leadingDirective(file.text);
+          const server =
+            directive === 'server' || SERVER_ONLY_IMPORT.test(file.text) || isServerPath(file.path);
+          clientFile = !server && (directive === 'client' || isClientPath(file.path));
+        }
+        return clientFile;
+      };
+      const seen = new Set<string>();
+      for (const m of file.text.matchAll(SERVICE_ROLE_IDENT)) {
+        const ident = m[0];
+        if (seen.has(ident)) continue;
+        seen.add(ident);
+        if (hasPublicPrefix(ident) || isClientFile()) {
+          hits.push({
+            offset: m.index,
+            candidate: { kind: 'client-ref', redacted: ident, variable: ident },
+          });
+        }
+      }
+    }
+
+    hits.sort((a, b) => a.offset - b.offset);
+    const lineAt = lineCursor(file.text);
+    for (const h of hits) {
+      out.push({ ...h.candidate, at: { file: file.path, line: lineAt(h.offset) } });
+    }
+  }
+  return out;
+}

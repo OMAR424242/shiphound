@@ -31,6 +31,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "@types/picomatch": "^4.0.3",
     "@vitest/coverage-v8": "^5.1.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.14.0",
@@ -43,6 +44,7 @@
     "@libpg-query/parser": "^17.6.10",
     "fast-glob": "^3.3.3",
     "ignore": "^7.0.14",
+    "picomatch": "^4.0.7",
     "smol-toml": "^1.9.1",
     "zod": "^4.6.7"
   }

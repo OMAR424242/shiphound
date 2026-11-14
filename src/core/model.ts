@@ -1,11 +1,12 @@
 import { extractSchema } from '../extractors/schema.js';
+import { extractSecrets } from '../extractors/secrets.js';
 import { extractTomlBuckets } from '../extractors/toml.js';
 import type { Config } from './config.js';
 import type { Finding, ProjectModel, ScannedFile } from './types.js';
 
 export async function buildModel(
   files: ScannedFile[],
-  _config: Config,
+  config: Config,
   root = '',
 ): Promise<{ model: ProjectModel; diagnostics: Finding[] }> {
   const { schema, diagnostics } = await extractSchema(files);
@@ -14,5 +15,8 @@ export async function buildModel(
     schema.buckets.push(...toml.buckets);
     diagnostics.push(...toml.diagnostics);
   }
-  return { model: { root, schema, secrets: [], dependencies: [] }, diagnostics };
+  return {
+    model: { root, schema, secrets: extractSecrets(files, config), dependencies: [] },
+    diagnostics,
+  };
 }

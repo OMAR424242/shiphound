@@ -3,7 +3,7 @@ import { extractSchema } from '../../src/extractors/schema.js';
 import { extractTomlBuckets } from '../../src/extractors/toml.js';
 import { buildModel } from '../../src/core/model.js';
 import { fingerprint } from '../../src/core/fingerprint.js';
-import type { Config } from '../../src/core/config.js';
+import { testConfig } from '../helpers/config.js';
 import type { ScannedFile } from '../../src/core/types.js';
 
 const file = (path: string, text: string, kind: ScannedFile['kind'] = 'sql'): ScannedFile => ({
@@ -420,7 +420,7 @@ describe('config.toml buckets', () => {
         toml('[storage.buckets.a]\npublic = true\n'),
         file('m/001.sql', "insert into storage.buckets (id, public) values ('a', false);"),
       ],
-      {} as Config,
+      testConfig(),
     );
     expect(diagnostics).toEqual([]);
     expect(model.schema.buckets.map((b) => [b.id, b.public, b.at.file])).toEqual([
@@ -430,7 +430,7 @@ describe('config.toml buckets', () => {
   });
 
   it('buildModel surfaces toml parse errors', async () => {
-    const { diagnostics } = await buildModel([toml('= nope')], {} as Config);
+    const { diagnostics } = await buildModel([toml('= nope')], testConfig());
     expect(diagnostics.map((d) => d.message)).toEqual(['could not parse TOML; file skipped']);
   });
 });
