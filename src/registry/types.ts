@@ -1,5 +1,6 @@
 export type Ecosystem = 'npm' | 'pypi';
-export type UnverifiedReason = 'rate-limited' | 'timeout' | 'network' | 'server-error' | 'offline';
+export type UnverifiedReason =
+  'rate-limited' | 'timeout' | 'network' | 'server-error' | 'offline' | 'too-large';
 export type LookupResult =
   | { status: 'found'; createdAt: Date | null }
   | { status: 'not-found' }
