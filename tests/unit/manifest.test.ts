@@ -185,7 +185,7 @@ describe('requirements', () => {
     expect(names(files)).toEqual(['a']);
   });
   it('invalid names are diagnosed', () => {
-    const r = extractDependencies([f('requirements.txt', '../../evil\nok\n')]);
+    const r = extractDependencies([f('requirements.txt', 'ev$l\nok\n')]);
     expect(r.dependencies.map((d) => d.name)).toEqual(['ok']);
     expect(r.diagnostics).toHaveLength(1);
   });
@@ -229,5 +229,87 @@ describe('findLine', () => {
   it('matches whole tokens, defaults to 1', () => {
     expect(findLine('react-dom\nreact\n', 'react')).toBe(2);
     expect(findLine('a\nb\n', 'zzz')).toBe(1);
+  });
+});
+
+describe('hardening', () => {
+  it('skips registry-bypassing npm specs', () => {
+    const bad = [
+      'user/repo',
+      'user/repo#main',
+      'gitlab:a/b',
+      'bitbucket:a/b',
+      'gist:abc',
+      'ssh://git@h/x.git',
+      'git@github.com:a/b.git',
+      'git+ssh://git@h/x',
+      'catalog:',
+      'patch:x@1#p',
+      './l',
+      '../l',
+      '/abs',
+      '~/h',
+      'x.tgz',
+      'x.tar.gz',
+    ];
+    const deps = Object.fromEntries(bad.map((v, i) => [`p${i}`, v]));
+    deps.ok = '^1';
+    deps.al = 'npm:@s/real@1';
+    expect(names([pkg({ dependencies: deps })]).sort()).toEqual(['@s/real', 'ok']);
+  });
+  it('skips PEP 508 direct references and local paths silently', () => {
+    const r = extractDependencies([
+      f(
+        'requirements.txt',
+        'foo[x] @ https://h/p.whl\nbar @ file:///x\n./local\n../x\n/abs\nfile:rel\nok\n',
+      ),
+    ]);
+    expect(r.dependencies.map((d) => d.name)).toEqual(['ok']);
+    expect(r.diagnostics).toEqual([]);
+  });
+  it('uses exact lines in requirements, not comments', () => {
+    const r = extractDependencies([f('requirements.txt', '# flask is nice\nflask==1\n')]);
+    expect(r.dependencies[0]?.at.line).toBe(2);
+  });
+  it('bounds -r depth', () => {
+    const files = [f('requirements.txt', '-r r1.txt\n')];
+    for (let i = 1; i < 50; i++) files.push(f(`r${i}.txt`, `-r r${i + 1}.txt\nd${i}==1\n`, 'text'));
+    const r = extractDependencies(files);
+    expect(r.diagnostics.filter((d) => d.message.includes('depth limit'))).toHaveLength(1);
+    expect(r.diagnostics[0]).toMatchObject({ severity: 'low', line: 1 });
+  });
+  it('handles 200 chained top-level files quickly', () => {
+    const files: ScannedFile[] = [];
+    for (let i = 0; i < 200; i++)
+      files.push(
+        f(
+          `requirements-${String(i).padStart(3, '0')}.txt`,
+          `-r requirements-${String(i + 1).padStart(3, '0')}.txt\nd${i}==1\n`,
+        ),
+      );
+    const t = Date.now();
+    const r = extractDependencies(files);
+    expect(Date.now() - t).toBeLessThan(1000);
+    expect(r.dependencies.length).toBeGreaterThan(100);
+  });
+  it('scales linearly on 1 MiB requirements.txt', () => {
+    let text = '';
+    for (let i = 0; text.length < 1024 * 1024; i++) text += `p${i}==1\n`;
+    const t = Date.now();
+    const r = extractDependencies([f('requirements.txt', text)]);
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(r.dependencies.length).toBeGreaterThan(50000);
+  });
+  it('scales linearly on 1 MiB package.json', () => {
+    const d: Record<string, string> = {};
+    let size = 0;
+    for (let i = 0; size < 1024 * 1024; i++) {
+      d[`p${i}`] = '1';
+      size += 14 + String(i).length;
+    }
+    const t = Date.now();
+    const r = extractDependencies([pkg({ dependencies: d })]);
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(r.dependencies.length).toBeGreaterThan(30000);
   });
 });
