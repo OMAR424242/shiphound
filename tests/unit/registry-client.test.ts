@@ -472,3 +472,95 @@ describe('concurrency, memoization, unverified()', () => {
     ]);
   });
 });
+
+describe('fix round 1', () => {
+  it('any HTTP response resets the breaker (network x4, 500, network x4)', async () => {
+    handler = (req, res) => {
+      if (req.url === '/five') res.writeHead(500).end();
+      else req.socket.destroy();
+    };
+    const { client } = make({ maxAttempts: 1 });
+    for (let i = 0; i < 4; i++) await client.lookup('npm', `n${i}`);
+    expect(await client.lookup('npm', 'five')).toEqual(unv('server-error'));
+    for (let i = 4; i < 8; i++) expect(await client.lookup('npm', `n${i}`)).toEqual(unv('network'));
+  });
+
+  it('a mid-retry 500 resets the breaker too', async () => {
+    handler = (req, res, n) => {
+      if (req.url === '/mixed' && n % 2 === 0) res.writeHead(500).end();
+      else req.socket.destroy();
+    };
+    const { client } = make({ maxAttempts: 2 });
+    for (let i = 0; i < 4; i++) await client.lookup('npm', `n${i}`);
+    await client.lookup('npm', 'mixed');
+    for (let i = 4; i < 8; i++)
+      expect((await client.lookup('npm', `n${i}`)).status).toBe('unverified');
+    expect(await client.lookup('npm', 'last')).not.toEqual(unv('offline'));
+  });
+
+  it('throwing cache get/set still returns the server result', async () => {
+    handler = (_q, res) => json(res, { time: { created: '2020-01-01T00:00:00Z' } });
+    const cache = {
+      get: () => {
+        throw new Error('boom');
+      },
+      set: () => {
+        throw new Error('boom');
+      },
+    };
+    const { client } = make({ cache });
+    expect(await client.lookup('npm', 'zod')).toEqual({
+      status: 'found',
+      createdAt: new Date('2020-01-01T00:00:00Z'),
+    });
+  });
+
+  it('a throwing sleep gives unverified network, memoized and listed', async () => {
+    handler = (_q, res) => res.writeHead(500).end();
+    const { client } = make({
+      sleep: () => {
+        throw new Error('sleep broke');
+      },
+    });
+    expect(await client.lookup('npm', 'zod')).toEqual(unv('network'));
+    const hitsAfterFirst = hits.length;
+    expect(await client.lookup('npm', 'zod')).toEqual(unv('network'));
+    expect(hits).toHaveLength(hitsAfterFirst);
+    expect(client.unverified()).toEqual([{ ecosystem: 'npm', name: 'zod', reason: 'network' }]);
+  });
+
+  it('a redirect is never followed and gives server-error with no retry', async () => {
+    handler = (req, res) => {
+      if (req.url === '/moved') res.writeHead(302, { location: '/target' }).end();
+      else res.writeHead(404).end();
+    };
+    const { client, sleep } = make();
+    expect(await client.lookup('npm', 'moved')).toEqual(unv('server-error'));
+    expect(hits.map((h) => h.url)).toEqual(['/moved']);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('40 concurrent lookups against a dead port give only network or offline', async () => {
+    const dead = createServer();
+    await new Promise<void>((r) => dead.listen(0, '127.0.0.1', r));
+    const port = (dead.address() as AddressInfo).port;
+    await new Promise<void>((r) => dead.close(() => r()));
+    const url = `http://127.0.0.1:${port}`;
+    const { client } = make({ baseUrls: { npm: url, pypi: url }, maxAttempts: 1, concurrency: 4 });
+    const results = await Promise.all(
+      Array.from({ length: 40 }, (_, i) => client.lookup('npm', `dead-${i}`)),
+    );
+    for (const r of results) {
+      expect(r.status).toBe('unverified');
+      expect(['network', 'offline']).toContain((r as { reason: string }).reason);
+    }
+    const networkCount = results.filter(
+      (r) => (r as { reason: string }).reason === 'network',
+    ).length;
+    expect(networkCount).toBeGreaterThanOrEqual(5);
+    expect(
+      results.filter((r) => (r as { reason: string }).reason === 'offline').length,
+    ).toBeGreaterThan(0);
+    expect(await client.lookup('npm', 'after')).toEqual(unv('offline'));
+  });
+});

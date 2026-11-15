@@ -124,6 +124,7 @@ export function createRegistryClient(opts: RegistryOptions): RegistryClient {
         method: req.method,
         headers: { 'user-agent': `shiphound/${VERSION}`, accept: 'application/json' },
         signal,
+        redirect: 'manual', // a redirect is never followed, so it can never become not-found
       });
       const retryAfter = res.headers.get('retry-after');
       if (res.status !== 200 || req.method === 'HEAD') {
@@ -148,8 +149,9 @@ export function createRegistryClient(opts: RegistryOptions): RegistryClient {
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const more = attempt + 1 < maxAttempts;
       const a = await attemptOnce(req);
+      // Any HTTP response proves the network works, whatever its status.
+      if (a.kind === 'too-large' || a.kind === 'response') consecutiveNetworkFailures = 0;
       if (a.kind === 'too-large') {
-        consecutiveNetworkFailures = 0;
         return unverified('too-large');
       }
       if (a.kind !== 'response') {
@@ -158,11 +160,9 @@ export function createRegistryClient(opts: RegistryOptions): RegistryClient {
         continue;
       }
       if (a.status === 200) {
-        consecutiveNetworkFailures = 0;
         return { status: 'found', createdAt: opts.needCreatedAt ? parse(a.body) : null };
       }
       if (a.status === 404) {
-        consecutiveNetworkFailures = 0;
         return { status: 'not-found' };
       }
       if (a.status === 429 || a.status >= 500) {
@@ -183,13 +183,24 @@ export function createRegistryClient(opts: RegistryOptions): RegistryClient {
     const valid = eco === 'npm' ? isValidNpmName(name) : isValidPypiName(name);
     if (!valid) return unverified('network'); // defense in depth; no request is made
     if (opts.offline) return unverified('offline');
-    const cached = opts.cache?.get(key);
+    let cached: LookupResult | undefined;
+    try {
+      cached = opts.cache?.get(key);
+    } catch {
+      // a broken cache must not affect the lookup
+    }
     if (cached) return cached;
     await semaphore.acquire();
     try {
       if (consecutiveNetworkFailures >= breakerThreshold) return unverified('offline');
       const result = await fetchWithRetries(eco, name);
-      if (result.status !== 'unverified') opts.cache?.set(key, result);
+      if (result.status !== 'unverified') {
+        try {
+          opts.cache?.set(key, result);
+        } catch {
+          // a broken cache must not affect the result
+        }
+      }
       return result;
     } finally {
       semaphore.release();
@@ -201,12 +212,14 @@ export function createRegistryClient(opts: RegistryOptions): RegistryClient {
       const key = `${eco}:${eco === 'pypi' ? normalizePypiName(name) : name}`;
       let p = memo.get(key);
       if (!p) {
-        p = resolve(eco, name, key).then((r) => {
-          if (r.status === 'unverified' && !failed.has(key)) {
-            failed.set(key, { ecosystem: eco, name, reason: r.reason });
-          }
-          return r;
-        });
+        p = resolve(eco, name, key)
+          .catch((): LookupResult => unverified('network'))
+          .then((r) => {
+            if (r.status === 'unverified' && !failed.has(key)) {
+              failed.set(key, { ecosystem: eco, name, reason: r.reason });
+            }
+            return r;
+          });
         memo.set(key, p);
       }
       return p;

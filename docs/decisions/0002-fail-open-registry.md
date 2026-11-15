@@ -21,7 +21,8 @@ Fail open. The client returns `not-found` only for a definitive HTTP 404. Every 
 - **Timeout:** 10 s per attempt, covering the body read as well as the headers, so a server that stalls mid-body cannot hang the run.
 - **Size cap:** 64 MiB of decompressed body, enforced while streaming. `Content-Length` is never trusted. Over the cap gives `unverified too-large`.
 - **npm request:** `GET` of the full document only when the age rule needs `time.created`. Otherwise `HEAD`, which is enough to prove existence.
-- **Circuit breaker:** after 5 consecutive lookups fail with `network` or `timeout`, lookups that have not yet started return `unverified offline` immediately. A 200 or 404 resets the count. Rate-limit and server-error responses neither count nor reset it, because they show the registry is reachable but unhappy.
+- **Circuit breaker:** after 5 consecutive lookups fail with `network` or `timeout`, lookups that have not yet started return `unverified offline` immediately. Any HTTP response, whatever its status (200, 404, 429, 5xx, other 4xx, redirects), resets the count, because it shows the network works. Rate-limit and server-error responses never count toward it.
+- **Redirects** are never followed. Any 3xx gives `unverified server-error` with no retry, so a redirect can never turn into a false `not-found`.
 - **Memoization:** one request per `(ecosystem, name)` per run. Concurrent identical lookups share one promise.
 - **Escape hatch:** `--strict-network` turns any unverified dependency into a failing result, for users who prefer fail closed in CI. It is opt-in and does not change what the client reports.
 
