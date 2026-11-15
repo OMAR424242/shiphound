@@ -1,6 +1,6 @@
 import { fingerprint } from '../../core/fingerprint.js';
 import type { Finding, Rule } from '../../core/types.js';
-import { depKey, isAllowed, registryLabel } from './shared.js';
+import { depKey, isAllowed, registryLabel } from '../../core/deps.js';
 
 const ID = 'deps/recently-published';
 const DAY_MS = 86_400_000;

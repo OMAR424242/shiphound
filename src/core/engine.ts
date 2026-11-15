@@ -1,5 +1,5 @@
 import { fingerprint } from './fingerprint.js';
-import { depKey, isAllowed, registryLabel } from '../rules/deps/shared.js';
+import { depKey, isAllowed, registryLabel } from './deps.js';
 import { sanitize } from './sanitize.js';
 import type { Finding, ProjectModel, Rule, RuleContext } from './types.js';
 
@@ -74,6 +74,14 @@ function unverifiedDiagnostics(model: ProjectModel, ctx: RuleContext): Finding[]
   return out;
 }
 
+function safeUnverified(model: ProjectModel, ctx: RuleContext): Finding[] {
+  try {
+    return unverifiedDiagnostics(model, ctx);
+  } catch (err) {
+    return [ruleError('lookup-unverified', err)];
+  }
+}
+
 export async function runRules(
   rules: Rule[],
   model: ProjectModel,
@@ -83,7 +91,10 @@ export async function runRules(
   const batches = await Promise.all(enabled.map((r) => runOne(r, model, ctx)));
   const seen = new Set<string>();
   const out: Finding[] = [];
-  for (const f of [...batches.flat(), ...unverifiedDiagnostics(model, ctx)]) {
+  const diagnostics = enabled.some((r) => r.id.startsWith('deps/'))
+    ? safeUnverified(model, ctx)
+    : [];
+  for (const f of [...batches.flat(), ...diagnostics]) {
     if (seen.has(f.fingerprint)) continue;
     seen.add(f.fingerprint);
     out.push(f);

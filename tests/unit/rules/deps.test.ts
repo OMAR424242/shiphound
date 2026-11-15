@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { runRules } from '../../../src/core/engine.js';
 import type { Config } from '../../../src/core/config.js';
 import type { Dependency, ProjectModel, RuleContext } from '../../../src/core/types.js';
+import { isAllowed } from '../../../src/core/deps.js';
 import { allRules } from '../../../src/rules/index.js';
 import { depsNotFound } from '../../../src/rules/deps/not-found.js';
 import { depsRecentlyPublished } from '../../../src/rules/deps/recently-published.js';
@@ -184,5 +185,58 @@ describe('lookup-unverified diagnostics via runRules', () => {
       ctx(reg, { allowPackages: ['@acme/*'] }),
     );
     expect(out).toEqual([]);
+  });
+});
+
+describe('runRules unverified step hardening', () => {
+  it('turns a throwing registry.unverified() into one rule-error and keeps other findings', async () => {
+    const reg = scriptedRegistry({ 'npm:ghost': { status: 'not-found' } });
+    reg.unverified = () => {
+      throw new Error('boom');
+    };
+    const out = await runRules(allRules, modelOf(dep('ghost')), ctx(reg));
+    expect(out.filter((f) => f.ruleId === 'rule-error')).toHaveLength(1);
+    expect(out.some((f) => f.ruleId === 'deps/not-found')).toBe(true);
+  });
+
+  it('keeps lookup-unverified at low when a deps rule severity is overridden', async () => {
+    const reg = scriptedRegistry({ 'npm:flaky': { status: 'unverified', reason: 'timeout' } });
+    const out = await runRules(
+      allRules,
+      modelOf(dep('flaky')),
+      ctx(reg, { rules: { 'deps/not-found': { severity: 'critical' } } }),
+    );
+    expect(out.find((f) => f.ruleId === 'lookup-unverified')?.severity).toBe('low');
+  });
+
+  it('emits no diagnostics and makes no lookups when both deps rules are disabled', async () => {
+    const reg = scriptedRegistry({ 'npm:flaky': { status: 'unverified', reason: 'timeout' } });
+    reg.lookup('npm', 'flaky').catch(() => undefined);
+    const before = reg.calls.length;
+    const out = await runRules(
+      allRules,
+      modelOf(dep('flaky')),
+      ctx(reg, {
+        rules: {
+          'deps/not-found': { enabled: false },
+          'deps/recently-published': { enabled: false },
+        },
+      }),
+    );
+    expect(out.filter((f) => f.ruleId === 'lookup-unverified')).toEqual([]);
+    expect(reg.calls.length).toBe(before);
+  });
+});
+
+describe('isAllowed globs', () => {
+  it('** matches scoped names', () => {
+    expect(isAllowed('@acme/x', ['@acme/**'])).toBe(true);
+  });
+  it('plain * matches unscoped but not scoped names', () => {
+    expect(isAllowed('lodash', ['*'])).toBe(true);
+    expect(isAllowed('@acme/x', ['*'])).toBe(false);
+  });
+  it('invalid globs do not throw and match nothing', () => {
+    expect(isAllowed('lodash', ['[', '{a'])).toBe(false);
   });
 });
