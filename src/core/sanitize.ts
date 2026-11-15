@@ -1,5 +1,7 @@
-// C0 controls (incl. ESC, CR, LF, TAB), DEL and C1 controls.
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
+// C0 controls (incl. ESC, CR, LF, TAB), DEL and C1 controls, plus zero-width characters,
+// bidi marks/overrides/isolates, line/paragraph separators, invisible operators and BOM.
+const CONTROL =
+  /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
 
 export function sanitize(value: string, max = 200): string {
   const clean = value.replace(CONTROL, '');

@@ -25,3 +25,41 @@ describe('sanitize', () => {
     expect(out).not.toMatch(/[\ud800-\udfff]/);
   });
 });
+
+describe('sanitize invisible and bidi characters', () => {
+  it('removes zero-width, bidi, line separator and BOM characters', () => {
+    const bad = [
+      '​',
+      '‌',
+      '‍',
+      '‎',
+      '‏',
+      ' ',
+      ' ',
+      '‪',
+      '‫',
+      '‬',
+      '‭',
+      '‮',
+      '⁠',
+      '⁡',
+      '⁢',
+      '⁣',
+      '⁤',
+      '⁦',
+      '⁧',
+      '⁨',
+      '⁩',
+      '﻿',
+    ];
+    for (const ch of bad) expect(sanitize(`a${ch}b`)).toBe('ab');
+  });
+
+  it('removes a right-to-left override that spoofs a filename', () => {
+    expect(sanitize('invoice‮fdp.exe')).toBe('invoicefdp.exe');
+  });
+
+  it('keeps neighbouring characters such as U+2065 and U+200A', () => {
+    expect(sanitize('a b⁥c')).toBe('a b⁥c');
+  });
+});
