@@ -1,4 +1,5 @@
 import { fingerprint } from './fingerprint.js';
+import { depKey, isAllowed, registryLabel } from '../rules/deps/shared.js';
 import { sanitize } from './sanitize.js';
 import type { Finding, ProjectModel, Rule, RuleContext } from './types.js';
 
@@ -51,6 +52,28 @@ function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+function unverifiedDiagnostics(model: ProjectModel, ctx: RuleContext): Finding[] {
+  const reasons = new Map<string, string>();
+  for (const u of ctx.registry.unverified()) reasons.set(`${u.ecosystem}:${u.name}`, u.reason);
+  const out: Finding[] = [];
+  for (const d of model.dependencies) {
+    if (isAllowed(d.name, ctx.config.allowPackages)) continue;
+    const key = depKey(d);
+    const reason = reasons.get(key);
+    if (reason === undefined) continue;
+    out.push({
+      ruleId: 'lookup-unverified',
+      severity: 'low',
+      diagnostic: true,
+      file: d.at.file,
+      line: d.at.line,
+      message: `Could not verify ${registryLabel(d.ecosystem)} package '${d.name}' (${reason}).`,
+      fingerprint: fingerprint('lookup-unverified', d.at.file, key),
+    });
+  }
+  return out;
+}
+
 export async function runRules(
   rules: Rule[],
   model: ProjectModel,
@@ -60,7 +83,7 @@ export async function runRules(
   const batches = await Promise.all(enabled.map((r) => runOne(r, model, ctx)));
   const seen = new Set<string>();
   const out: Finding[] = [];
-  for (const f of batches.flat()) {
+  for (const f of [...batches.flat(), ...unverifiedDiagnostics(model, ctx)]) {
     if (seen.has(f.fingerprint)) continue;
     seen.add(f.fingerprint);
     out.push(f);

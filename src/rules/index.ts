@@ -1,4 +1,6 @@
 import type { Rule } from '../core/types.js';
+import { depsNotFound } from './deps/not-found.js';
+import { depsRecentlyPublished } from './deps/recently-published.js';
 import { permissivePolicy } from './supabase/permissive-policy.js';
 import { publicBucket } from './supabase/public-bucket.js';
 import { rlsDisabled } from './supabase/rls-disabled.js';
@@ -13,4 +15,6 @@ export const allRules: Rule[] = [
   serviceRoleInCode,
   serviceRoleInClient,
   serviceRoleInEnv,
+  depsNotFound,
+  depsRecentlyPublished,
 ];
