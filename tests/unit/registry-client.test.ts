@@ -178,14 +178,17 @@ describe('invalid names, offline and cache', () => {
       get: vi.fn((k: string) => store.get(k)),
       set: vi.fn((k: string, r: LookupResult) => void store.set(k, r)),
     };
-    store.set('npm:cached', { status: 'found', createdAt: null });
+    store.set('npm:cached', { status: 'found', createdAt: new Date('2020-01-01T00:00:00Z') });
     handler = (req, res) => {
       if (req.url === '/gone') res.writeHead(404).end();
       else if (req.url === '/flaky') res.writeHead(403).end();
       else json(res, { time: { created: '2020-01-01T00:00:00Z' } });
     };
     const { client } = make({ cache });
-    expect(await client.lookup('npm', 'cached')).toEqual({ status: 'found', createdAt: null });
+    expect(await client.lookup('npm', 'cached')).toEqual({
+      status: 'found',
+      createdAt: new Date('2020-01-01T00:00:00Z'),
+    });
     expect(hits).toHaveLength(0);
     await client.lookup('npm', 'live');
     await client.lookup('npm', 'gone');
@@ -193,6 +196,63 @@ describe('invalid names, offline and cache', () => {
     expect(cache.set).toHaveBeenCalledTimes(2);
     expect(store.get('npm:gone')).toEqual({ status: 'not-found' });
     expect(store.has('npm:flaky')).toBe(false);
+  });
+
+  const memCache = (seed: Record<string, LookupResult>) => {
+    const store = new Map<string, LookupResult>(Object.entries(seed));
+    return {
+      store,
+      cache: {
+        get: (k: string) => store.get(k),
+        set: (k: string, r: LookupResult) => void store.set(k, r),
+      },
+    };
+  };
+
+  it('a HEAD-only cache entry (found/null) does not satisfy needCreatedAt: one GET', async () => {
+    const { cache } = memCache({ 'npm:headonly': { status: 'found', createdAt: null } });
+    handler = (_req, res) => json(res, { time: { created: '2020-01-01T00:00:00Z' } });
+    const { client } = make({ cache, needCreatedAt: true });
+    expect(await client.lookup('npm', 'headonly')).toEqual({
+      status: 'found',
+      createdAt: new Date('2020-01-01T00:00:00Z'),
+    });
+    expect(hits.map((h) => h.method)).toEqual(['GET']);
+  });
+
+  it('a found/null cache entry satisfies a lookup that does not need createdAt', async () => {
+    const { cache } = memCache({ 'npm:headonly': { status: 'found', createdAt: null } });
+    const { client } = make({ cache, needCreatedAt: false });
+    expect(await client.lookup('npm', 'headonly')).toEqual({ status: 'found', createdAt: null });
+    expect(hits).toHaveLength(0);
+  });
+
+  it('offline answers from the cache with no request', async () => {
+    const { cache } = memCache({
+      'npm:warm': { status: 'found', createdAt: new Date('2021-01-01T00:00:00Z') },
+      'pypi:gone': { status: 'not-found' },
+    });
+    const { client } = make({ cache, offline: true });
+    expect(await client.lookup('npm', 'warm')).toEqual({
+      status: 'found',
+      createdAt: new Date('2021-01-01T00:00:00Z'),
+    });
+    expect(await client.lookup('pypi', 'gone')).toEqual({ status: 'not-found' });
+    expect(hits).toHaveLength(0);
+  });
+
+  it('offline with a cold cache is unverified offline with no request', async () => {
+    const { cache } = memCache({});
+    const { client } = make({ cache, offline: true });
+    expect(await client.lookup('npm', 'cold')).toEqual(unv('offline'));
+    expect(hits).toHaveLength(0);
+  });
+
+  it('offline treats a HEAD-only entry as a miss when createdAt is needed', async () => {
+    const { cache } = memCache({ 'npm:headonly': { status: 'found', createdAt: null } });
+    const { client } = make({ cache, offline: true, needCreatedAt: true });
+    expect(await client.lookup('npm', 'headonly')).toEqual(unv('offline'));
+    expect(hits).toHaveLength(0);
   });
 });
 

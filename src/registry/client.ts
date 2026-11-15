@@ -182,14 +182,17 @@ export function createRegistryClient(opts: RegistryOptions): RegistryClient {
   async function resolve(eco: Ecosystem, name: string, key: string): Promise<LookupResult> {
     const valid = eco === 'npm' ? isValidNpmName(name) : isValidPypiName(name);
     if (!valid) return unverified('network'); // defense in depth; no request is made
-    if (opts.offline) return unverified('offline');
     let cached: LookupResult | undefined;
     try {
       cached = opts.cache?.get(key);
     } catch {
       // a broken cache must not affect the lookup
     }
-    if (cached) return cached;
+    // A found/null entry came from a HEAD-only lookup; it cannot answer a createdAt need.
+    if (cached && !(opts.needCreatedAt && cached.status === 'found' && cached.createdAt === null)) {
+      return cached;
+    }
+    if (opts.offline) return unverified('offline');
     await semaphore.acquire();
     try {
       if (consecutiveNetworkFailures >= breakerThreshold) return unverified('offline');
