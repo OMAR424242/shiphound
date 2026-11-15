@@ -144,6 +144,65 @@ describe('createFileCache', () => {
     }
   });
 
+  it('a future-stamped entry is a miss, in memory and when loaded', () => {
+    let t = HOUR;
+    const cache = createFileCache(dir, () => t);
+    cache.set('npm:a', { status: 'found', createdAt: null });
+    t = 0; // clock went back an hour
+    expect(cache.get('npm:a')).toBeUndefined();
+    expect(createFileCache(dir, () => 0).get('npm:a')).toBeUndefined();
+  });
+
+  it('a not-found entry with storedAt 1e300 is a miss', () => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, JSON.stringify({ 'npm:a': { status: 'not-found', storedAt: 1e300 } }));
+    expect(createFileCache(dir, () => 0).get('npm:a')).toBeUndefined();
+  });
+
+  it('prunes expired entries on load so the file shrinks on the next write', () => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      file,
+      JSON.stringify({
+        'npm:old': { status: 'not-found', storedAt: 0 },
+        'npm:fresh': { status: 'not-found', storedAt: 2 * HOUR },
+      }),
+    );
+    const cache = createFileCache(dir, () => 2 * HOUR + 1000);
+    cache.set('npm:new', { status: 'not-found' });
+    expect(Object.keys(JSON.parse(readFileSync(file, 'utf8'))).sort()).toEqual([
+      'npm:fresh',
+      'npm:new',
+    ]);
+  });
+
+  it('a failed write does not throw, keeps the value in memory and leaves no temp file', () => {
+    mkdirSync(join(dir, 'lookups-v1.json'), { recursive: true }); // rename onto a directory fails
+    const cache = createFileCache(dir, () => 0);
+    expect(() => cache.set('npm:a', { status: 'not-found' })).not.toThrow();
+    expect(cache.get('npm:a')).toEqual({ status: 'not-found' });
+    expect(readdirSync(dir).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('a __proto__ key loads safely without polluting Object.prototype', () => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      file,
+      '{"__proto__":{"status":"not-found","storedAt":0,"polluted":true},"npm:a":{"status":"not-found","storedAt":0}}',
+    );
+    const cache = createFileCache(dir, () => 0);
+    expect(cache.get('npm:a')).toEqual({ status: 'not-found' });
+    cache.set('npm:b', { status: 'not-found' });
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+    expect(({} as Record<string, unknown>)['status']).toBeUndefined();
+  });
+
+  it('set with an Invalid Date does not throw', () => {
+    const cache = createFileCache(dir, () => 0);
+    expect(() => cache.set('npm:a', { status: 'found', createdAt: new Date(NaN) })).not.toThrow();
+    expect(cache.get('npm:a')).toBeUndefined();
+  });
+
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'set into a read-only directory does not throw',
     () => {

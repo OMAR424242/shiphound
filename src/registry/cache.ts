@@ -29,7 +29,13 @@ function validEntry(v: unknown): Entry | undefined {
   return { status, createdAt, storedAt };
 }
 
-function load(file: string): Map<string, Entry> {
+const MAX_FUTURE_SKEW_MS = 60_000;
+
+function ttlOf(e: Entry): number {
+  return e.status === 'found' ? FOUND_TTL_MS : NOT_FOUND_TTL_MS;
+}
+
+function load(file: string, nowMs: number): Map<string, Entry> {
   const entries = new Map<string, Entry>();
   let parsed: unknown;
   try {
@@ -40,7 +46,11 @@ function load(file: string): Map<string, Entry> {
   if (!isPlainObject(parsed)) return entries;
   for (const [key, raw] of Object.entries(parsed)) {
     const e = validEntry(raw);
-    if (e) entries.set(key, e);
+    if (!e) continue;
+    const age = nowMs - e.storedAt;
+    // prune expired entries and ones stamped implausibly far in the future
+    if (age > ttlOf(e) || age < -MAX_FUTURE_SKEW_MS) continue;
+    entries.set(key, e);
   }
   return entries;
 }
@@ -48,7 +58,7 @@ function load(file: string): Map<string, Entry> {
 export function createFileCache(dir: string, now: () => number = Date.now): LookupCache {
   const file = join(dir, FILE_NAME);
   let entries: Map<string, Entry> | undefined;
-  const loaded = (): Map<string, Entry> => (entries ??= load(file));
+  const loaded = (): Map<string, Entry> => (entries ??= load(file, now()));
 
   function persist(map: Map<string, Entry>): void {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -66,25 +76,25 @@ export function createFileCache(dir: string, now: () => number = Date.now): Look
     get(key) {
       const e = loaded().get(key);
       if (!e) return undefined;
-      const ttl = e.status === 'found' ? FOUND_TTL_MS : NOT_FOUND_TTL_MS;
-      if (now() - e.storedAt > ttl) return undefined;
+      const age = now() - e.storedAt;
+      if (age < 0 || age > ttlOf(e)) return undefined;
       if (e.status === 'not-found') return { status: 'not-found' };
       return { status: 'found', createdAt: e.createdAt ? new Date(e.createdAt) : null };
     },
     set(key, r: LookupResult) {
       if (r.status === 'unverified') return;
-      const map = loaded();
-      map.set(
-        key,
-        r.status === 'found'
-          ? {
-              status: 'found',
-              createdAt: r.createdAt ? r.createdAt.toISOString() : null,
-              storedAt: now(),
-            }
-          : { status: 'not-found', storedAt: now() },
-      );
       try {
+        const map = loaded();
+        map.set(
+          key,
+          r.status === 'found'
+            ? {
+                status: 'found',
+                createdAt: r.createdAt ? r.createdAt.toISOString() : null,
+                storedAt: now(),
+              }
+            : { status: 'not-found', storedAt: now() },
+        );
         persist(map);
       } catch {
         // a cache that cannot be written must never fail a lookup
