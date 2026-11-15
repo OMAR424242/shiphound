@@ -91,9 +91,7 @@ export async function runRules(
   const batches = await Promise.all(enabled.map((r) => runOne(r, model, ctx)));
   const seen = new Set<string>();
   const out: Finding[] = [];
-  const diagnostics = enabled.some((r) => r.id.startsWith('deps/'))
-    ? safeUnverified(model, ctx)
-    : [];
+  const diagnostics = safeUnverified(model, ctx);
   for (const f of [...batches.flat(), ...diagnostics]) {
     if (seen.has(f.fingerprint)) continue;
     seen.add(f.fingerprint);

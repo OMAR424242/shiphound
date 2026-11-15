@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import picomatch from 'picomatch';
+import { describe, expect, it, vi } from 'vitest';
 import { runRules } from '../../../src/core/engine.js';
 import type { Config } from '../../../src/core/config.js';
-import type { Dependency, ProjectModel, RuleContext } from '../../../src/core/types.js';
+import type { Dependency, ProjectModel, Rule, RuleContext } from '../../../src/core/types.js';
 import { isAllowed } from '../../../src/core/deps.js';
 import { allRules } from '../../../src/rules/index.js';
 import { depsNotFound } from '../../../src/rules/deps/not-found.js';
@@ -211,8 +212,6 @@ describe('runRules unverified step hardening', () => {
 
   it('emits no diagnostics and makes no lookups when both deps rules are disabled', async () => {
     const reg = scriptedRegistry({ 'npm:flaky': { status: 'unverified', reason: 'timeout' } });
-    reg.lookup('npm', 'flaky').catch(() => undefined);
-    const before = reg.calls.length;
     const out = await runRules(
       allRules,
       modelOf(dep('flaky')),
@@ -223,8 +222,24 @@ describe('runRules unverified step hardening', () => {
         },
       }),
     );
+    expect(reg.calls).toEqual([]);
     expect(out.filter((f) => f.ruleId === 'lookup-unverified')).toEqual([]);
-    expect(reg.calls.length).toBe(before);
+  });
+
+  it('emits diagnostics for lookups made by a non-deps rule', async () => {
+    const reg = scriptedRegistry({ 'npm:flaky': { status: 'unverified', reason: 'timeout' } });
+    const custom: Rule = {
+      id: 'custom/looker',
+      title: 'looker',
+      defaultSeverity: 'low',
+      docs: 'customlooker',
+      async check(model, c) {
+        for (const d of model.dependencies) await c.registry.lookup(d.ecosystem, d.name);
+        return [];
+      },
+    };
+    const out = await runRules([custom], modelOf(dep('flaky')), ctx(reg));
+    expect(out.filter((f) => f.ruleId === 'lookup-unverified')).toHaveLength(1);
   });
 });
 
@@ -238,5 +253,18 @@ describe('isAllowed globs', () => {
   });
   it('invalid globs do not throw and match nothing', () => {
     expect(isAllowed('lodash', ['[', '{a'])).toBe(false);
+  });
+  it('a throwing matcher yields false for that entry and later entries are still checked', () => {
+    // picomatch does not throw on any string pattern we could find, so force it.
+    const spy = vi.spyOn(picomatch, 'isMatch').mockImplementation((_n, p) => {
+      if (p === 'bad') throw new Error('boom');
+      return p === 'good';
+    });
+    try {
+      expect(isAllowed('lodash', ['bad'])).toBe(false);
+      expect(isAllowed('lodash', ['bad', 'good'])).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -12,6 +12,7 @@ export function isAllowed(name: string, allowPackages: string[]): boolean {
     try {
       return picomatch.isMatch(name, p, { dot: true });
     } catch {
+      // defensive: picomatch does not currently throw on malformed string globs
       return false;
     }
   });
