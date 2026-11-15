@@ -312,4 +312,21 @@ describe('hardening', () => {
     expect(Date.now() - t).toBeLessThan(2000);
     expect(r.dependencies.length).toBeGreaterThan(30000);
   });
+  it('keeps tilde ranges and skips ~/ paths', () => {
+    expect(names([pkg({ dependencies: { lodash: '~4.17.0', x: '~1', y: '~/h' } })]).sort()).toEqual(
+      ['lodash', 'x'],
+    );
+  });
+  it('-r results do not depend on file order', () => {
+    const long: ScannedFile[] = [f('requirements.txt', '-r l1.txt\n')];
+    for (let i = 1; i < 10; i++)
+      long.push(f(`l${i}.txt`, `-r ${i === 9 ? 't' : `l${i + 1}`}.txt\n`, 'text'));
+    const rest = [f('t.txt', '-r u.txt\nt-dep==1\n', 'text'), f('u.txt', 'u-dep==1\n', 'text')];
+    const longRoot = long[0] as ScannedFile;
+    const shortRoot = f('requirements-short.txt', '-r t.txt\n');
+    const a = extractDependencies([longRoot, shortRoot, ...long.slice(1), ...rest]);
+    const b = extractDependencies([shortRoot, longRoot, ...long.slice(1), ...rest]);
+    expect(a.dependencies.map((d) => d.name).sort()).toEqual(['t-dep', 'u-dep']);
+    expect(b).toEqual(a);
+  });
 });

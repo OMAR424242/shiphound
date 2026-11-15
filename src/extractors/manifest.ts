@@ -106,7 +106,7 @@ class Collector {
 // ---------------------------------------------------------------- npm
 
 const SKIP_SPEC =
-  /^(?:workspace:|file:|link:|git\+|git:|github:|gitlab:|bitbucket:|gist:|ssh:\/\/|git@|catalog:|patch:|https?:\/\/|\.\/|\.\.\/|\/|~)/i;
+  /^(?:workspace:|file:|link:|git\+|git:|github:|gitlab:|bitbucket:|gist:|ssh:\/\/|git@|catalog:|patch:|https?:\/\/|\.\/|\.\.\/|\/|~\/|~\\)/i;
 const SKIP_SPEC_SUFFIX = /\.(?:tgz|tar\.gz)$/i;
 const GITHUB_SHORTHAND = /^[^@:/\s]+\/[^/\s]+(?:#.*)?$/;
 const NPMJS_HOST = 'registry.npmjs.org';
@@ -262,8 +262,8 @@ function logicalLines(text: string): LogicalLine[] {
 const MAX_INCLUDE_DEPTH = 10;
 
 interface IncludeState {
-  visited: Set<string>;
-  depthReported: boolean;
+  expandedAt: Map<string, number>; // shallowest depth each file was expanded at
+  cut: Set<string>; // files skipped for exceeding the depth limit
 }
 
 function extractRequirements(
@@ -274,22 +274,12 @@ function extractRequirements(
   out: Collector,
 ): void {
   if (depth > MAX_INCLUDE_DEPTH) {
-    if (!state.depthReported) {
-      state.depthReported = true;
-      out.diag({
-        ruleId: 'parse-error',
-        severity: 'low',
-        diagnostic: true,
-        file: file.path,
-        line: 1,
-        message: 'requirements include depth limit reached; deeper includes skipped',
-        fingerprint: fingerprint('parse-error', file.path, 'include-depth'),
-      });
-    }
+    state.cut.add(file.path);
     return;
   }
-  if (state.visited.has(file.path)) return;
-  state.visited.add(file.path);
+  const seen = state.expandedAt.get(file.path);
+  if (seen !== undefined && seen <= depth) return;
+  state.expandedAt.set(file.path, depth);
   const lines = logicalLines(file.text);
   if (lines.some((l) => INDEX_OPT.test(l.text))) return; // private index: judged per file
   for (const l of lines) {
@@ -372,7 +362,7 @@ export function extractDependencies(files: ScannedFile[]): {
   const out = new Collector();
   const npmrcs = files.filter((f) => f.kind === 'npmrc');
   const byPath = new Map(files.map((f) => [f.path, f]));
-  const state: IncludeState = { visited: new Set(), depthReported: false };
+  const state: IncludeState = { expandedAt: new Map(), cut: new Set() };
   for (const file of files) {
     if (file.kind !== 'manifest') continue;
     const base = posix.basename(file.path);
@@ -393,6 +383,19 @@ export function extractDependencies(files: ScannedFile[]): {
         fingerprint: fingerprint('parse-error', file.path, 'error'),
       });
     }
+  }
+  // Reported only for files that no shorter path ever expanded, so it is order-independent.
+  const stuck = [...state.cut].filter((p) => !state.expandedAt.has(p)).sort()[0];
+  if (stuck !== undefined) {
+    out.diag({
+      ruleId: 'parse-error',
+      severity: 'low',
+      diagnostic: true,
+      file: stuck,
+      line: 1,
+      message: 'requirements include depth limit reached; deeper includes skipped',
+      fingerprint: fingerprint('parse-error', stuck, 'include-depth'),
+    });
   }
   const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
   const dependencies = [...out.deps.values()].sort(
