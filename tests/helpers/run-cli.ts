@@ -40,17 +40,17 @@ export async function makeSandbox(fixture?: string): Promise<Sandbox> {
 
 export function runCli(
   args: string[],
-  opts: { cache: string; registry?: FakeRegistry; offline?: boolean },
+  opts: { cache: string; registry: FakeRegistry },
 ): Promise<CliResult> {
+  // never let an e2e run reach the real npm/PyPI
+  if (!opts.registry) throw new Error('runCli requires a fake registry');
   const env: NodeJS.ProcessEnv = {
     PATH: process.env['PATH'],
     HOME: process.env['HOME'],
     NO_COLOR: '1',
     SHIPHOUND_CACHE_DIR: opts.cache,
-    ...(opts.registry && {
-      SHIPHOUND_NPM_URL: opts.registry.npmUrl,
-      SHIPHOUND_PYPI_URL: opts.registry.pypiUrl,
-    }),
+    SHIPHOUND_NPM_URL: opts.registry.npmUrl,
+    SHIPHOUND_PYPI_URL: opts.registry.pypiUrl,
   };
   return new Promise((resolve) => {
     execFile(process.execPath, [CLI, ...args], { env, encoding: 'utf8' }, (err, stdout, stderr) => {

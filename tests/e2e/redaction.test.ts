@@ -32,7 +32,13 @@ describe('secret redaction (built CLI)', () => {
     const surfaces = [r.stdout, r.stderr, sarif.text, ...cacheFiles];
     for (const secret of s.secrets) {
       expect(secret.length).toBeGreaterThan(20);
-      for (const text of surfaces) expect(text.includes(secret)).toBe(false);
+      // the whole value plus the part a partial redaction could leak: a JWT's payload
+      // segment, or an sb_secret_ key's suffix after its first 6 characters
+      const parts = secret.startsWith('eyJ') ? [secret.split('.')[1] ?? ''] : [secret.slice(6)];
+      for (const part of parts) expect(part.length).toBeGreaterThan(10);
+      for (const needle of [secret, ...parts]) {
+        for (const text of surfaces) expect(text.includes(needle)).toBe(false);
+      }
     }
   });
 });

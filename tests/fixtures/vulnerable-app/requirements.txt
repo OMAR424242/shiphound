@@ -1,2 +1,3 @@
 requests==2.31.0
 shiphound-fresh-py==0.1.0
+shiphound-missing-py==1.0.0

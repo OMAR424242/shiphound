@@ -45,6 +45,8 @@ describe('shiphound scan (built CLI)', () => {
 
     const sarif = await readSarif(s.sarif);
     expect(toExpected(sarif.results).sort(compareExpected)).toEqual(expected);
+    // table without RLS that is granted to anon must stay critical, not drop to high
+    expect(r.stdout).toMatch(/^\s+2\s+CRITICAL\s+supabase\/rls-disabled\s/m);
   });
 
   it('vulnerable-app: every rule fires, plus a parse-error', () => {
@@ -103,19 +105,24 @@ describe('shiphound scan (built CLI)', () => {
 
   it('--offline with a cold cache: clean-app exits 0 and lists unverified packages', async () => {
     const s = await sandbox('clean-app');
+    registry.requests.length = 0;
     const r = await runCli(['scan', s.repo, '--offline'], { cache: s.cache, registry });
     expect(r.code, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toContain('Unverified packages (could not be checked)');
     expect(r.stdout).toContain('(offline)');
+    expect(registry.requests).toEqual([]);
   });
 
   it('--offline --strict-network with a cold cache exits 1', async () => {
     const s = await sandbox('clean-app');
+    registry.requests.length = 0;
     const r = await runCli(['scan', s.repo, '--offline', '--strict-network'], {
       cache: s.cache,
       registry,
     });
     expect(r.code).toBe(1);
     expect(r.stdout).toContain('Unverified packages');
+    expect(r.stdout).toContain('(offline)');
+    expect(registry.requests).toEqual([]);
   });
 });

@@ -25,6 +25,11 @@
     "line": 2
   },
   {
+    "ruleId": "deps/not-found",
+    "file": "requirements.txt",
+    "line": 3
+  },
+  {
     "ruleId": "supabase/service-role-in-client",
     "file": "src/components/AdminPanel.tsx",
     "line": 4
