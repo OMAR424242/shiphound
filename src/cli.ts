@@ -6,7 +6,13 @@ import { VERSION } from './core/meta.js';
 import type { Severity } from './core/types.js';
 import type { RegistryClient } from './registry/types.js';
 import { renderTerminal } from './reporters/terminal.js';
-import { runScan, UsageError, type ScanOptions, type ScanOutcome } from './scan.js';
+import {
+  runScan,
+  SarifWriteError,
+  UsageError,
+  type ScanOptions,
+  type ScanOutcome,
+} from './scan.js';
 
 const SEVERITIES: readonly string[] = ['critical', 'high', 'medium', 'low'];
 
@@ -17,7 +23,8 @@ Usage:
   shiphound scan [path] [options]
 
 Options:
-  --config <file>       Path to a config file (default: shiphound.config.json in the scanned path)
+  --config <file>       Config file, resolved relative to the scanned path
+                        (default: shiphound.config.json in the scanned path)
   --fail-on <severity>  Exit 1 at or above critical | high | medium | low (default: high)
   --sarif-file <file>   Also write a SARIF 2.1.0 report to this file
   --offline             Skip registry lookups (no network)
@@ -106,6 +113,12 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: CliIo): P
     io.stdout(renderTerminal(outcome.report, { color: options.color }) + '\n');
     return outcome.exitCode;
   } catch (err) {
+    if (err instanceof SarifWriteError) {
+      const color = !env['NO_COLOR'] && io.isTTY && !argv.includes('--no-color');
+      io.stdout(renderTerminal(err.outcome.report, { color }) + '\n');
+      io.stderr(`shiphound: ${err.message}\n`);
+      return 2;
+    }
     if (err instanceof UsageError || err instanceof ConfigError) {
       io.stderr(`shiphound: ${err.message}\n`);
     } else {

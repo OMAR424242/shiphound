@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { runScan, UsageError } from '../../src/scan.js';
+import { allRules } from '../../src/rules/index.js';
+import { runScan, SarifWriteError, UsageError } from '../../src/scan.js';
 import { scriptedRegistry } from '../helpers/stub-registry.js';
 
 let dir: string;
@@ -110,5 +111,59 @@ describe('runScan', () => {
       { registry, env: {} },
     );
     expect(strict.exitCode).toBe(1);
+  });
+
+  it('throws SarifWriteError carrying the outcome when the target is unwritable', async () => {
+    put('supabase/migrations/001.sql', BAD_SQL);
+    put('blocker', 'file');
+    const err = await runScan(
+      { root: dir, sarifFile: join(dir, 'blocker/x/r.sarif'), ...base },
+      deps(),
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SarifWriteError);
+    const e = err as SarifWriteError;
+    expect(e.code).toMatch(/^E[A-Z]+$/);
+    expect(e.outcome.exitCode).toBe(1);
+    expect(e.outcome.report.findings.length).toBeGreaterThan(0);
+  });
+
+  it('writes SARIF even when a rule crashes', async () => {
+    const crash = {
+      ...allRules[0]!,
+      id: 'test/crash',
+      check: () => Promise.reject(new Error('boom')),
+    };
+    allRules.push(crash);
+    try {
+      const target = join(dir, 'crash.sarif');
+      const out = await runScan({ root: dir, sarifFile: target, ...base }, deps());
+      expect(out.report.findings.some((f) => f.ruleId === 'rule-error')).toBe(true);
+      expect(out.exitCode).toBe(1);
+      expect(existsSync(target)).toBe(true);
+    } finally {
+      allRules.pop();
+    }
+  });
+
+  it('resolves --config against root and sarifFile against cwd', async () => {
+    put(
+      'sub/cfg.json',
+      JSON.stringify({ rules: { 'deps/recently-published': { enabled: false } } }),
+    );
+    const prev = process.cwd();
+    const cwd = mkdtempSync(join(tmpdir(), 'shiphound-cwd-'));
+    process.chdir(cwd);
+    try {
+      const out = await runScan(
+        { root: dir, configPath: 'sub/cfg.json', sarifFile: 'rel/out.sarif', ...base },
+        deps(),
+      );
+      expect(out.report.configNotes).toEqual(['Rule deps/recently-published is disabled']);
+      expect(existsSync(join(cwd, 'rel/out.sarif'))).toBe(true);
+      expect(existsSync(join(dir, 'rel/out.sarif'))).toBe(false);
+    } finally {
+      process.chdir(prev);
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 });

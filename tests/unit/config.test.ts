@@ -120,10 +120,11 @@ describe('loadConfig errors', () => {
   });
 
   it('rejects invalid JSON', async () => {
-    await write('shiphound.config.json', '{ nope');
+    await write('shiphound.config.json', '{ "SECRET_TOKEN_ECHO" nope');
     const err = await loadConfig({ root }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConfigError);
-    expect((err as Error).message).toContain('shiphound.config.json');
+    expect((err as Error).message).toMatch(/^invalid JSON in .*shiphound\.config\.json$/);
+    expect((err as Error).message).not.toContain('SECRET_TOKEN_ECHO');
   });
 
   it('rejects a non-object root', async () => {

@@ -142,6 +142,21 @@ describe('main', () => {
     expect(out).not.toContain('\u001b');
   });
 
+  it('SARIF write failure: report on stdout, message on stderr, exit 2, no stack', async () => {
+    bad();
+    writeFileSync(join(dir, 'blocker'), 'file');
+    const target = join(dir, 'blocker', 'x', 'r.sarif');
+    expect(await main(['scan', dir, '--offline', '--sarif-file', target], {}, io())).toBe(2);
+    expect(out).toContain('supabase/rls-disabled');
+    expect(err).toMatch(/^shiphound: cannot write SARIF file .*r\.sarif \(E[A-Z]+\)\n$/);
+    expect(err).not.toContain(' at ');
+  });
+
+  it('help says --config is relative to the scanned path', async () => {
+    await main(['--help'], {}, io());
+    expect(out).toContain('relative to the scanned path');
+  });
+
   it('unexpected error: generic message, stack only with SHIPHOUND_DEBUG', async () => {
     const boom = { ...io(), registry: undefined, run: () => Promise.reject(new Error('kaboom')) };
     expect(await main(['scan', dir], {}, boom)).toBe(2);

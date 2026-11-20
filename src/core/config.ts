@@ -119,8 +119,9 @@ export async function loadConfig(opts: {
     let raw: unknown;
     try {
       raw = JSON.parse(text);
-    } catch (err) {
-      throw new ConfigError(`Invalid JSON in ${file}: ${(err as Error).message}`);
+    } catch {
+      // the parser's message can echo file content, so it is deliberately not included
+      throw new ConfigError(`invalid JSON in ${file}`);
     }
     const parsed = configFileSchema.safeParse(raw);
     if (!parsed.success) {

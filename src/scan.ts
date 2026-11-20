@@ -33,6 +33,18 @@ export class UsageError extends Error {
   override name = 'UsageError';
 }
 
+/** The SARIF file could not be written; carries the finished outcome so the report is not lost. */
+export class SarifWriteError extends Error {
+  override name = 'SarifWriteError';
+  constructor(
+    readonly outcome: ScanOutcome,
+    readonly target: string,
+    readonly code: string,
+  ) {
+    super(`cannot write SARIF file ${target} (${code})`);
+  }
+}
+
 export interface ScanDeps {
   registry?: RegistryClient;
   env?: NodeJS.ProcessEnv;
@@ -98,9 +110,14 @@ export async function runScan(opts: ScanOptions, deps: ScanDeps = {}): Promise<S
   if (opts.sarifFile !== undefined) {
     const sarif = renderSarif(report, allRules, { repoUrl: REPO_URL, version: VERSION });
     const target = resolve(process.cwd(), opts.sarifFile);
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, JSON.stringify(sarif, null, 2) + '\n');
     outcome.sarif = sarif;
+    try {
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, JSON.stringify(sarif, null, 2) + '\n');
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      throw new SarifWriteError(outcome, target, typeof code === 'string' ? code : 'UNKNOWN');
+    }
   }
   return outcome;
 }
