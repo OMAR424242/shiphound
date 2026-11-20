@@ -2,7 +2,7 @@ import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadConfig } from './core/config.js';
 import { compareFindings, runRules } from './core/engine.js';
-import { exitCode } from './core/exit.js';
+import { countBlocking, exitCode } from './core/exit.js';
 import { REPO_URL, VERSION } from './core/meta.js';
 import { buildModel } from './core/model.js';
 import { scanRepo } from './core/scanner.js';
@@ -25,6 +25,8 @@ export interface ScanOptions {
 
 export interface ScanOutcome {
   exitCode: 0 | 1;
+  failOn: Severity;
+  blocking: number;
   report: ScanReport;
   sarif?: object;
 }
@@ -106,7 +108,13 @@ export async function runScan(opts: ScanOptions, deps: ScanDeps = {}): Promise<S
   };
   const code = exitCode(findings, { failOn: config.failOn, strictNetwork: opts.strictNetwork });
 
-  const outcome: ScanOutcome = { exitCode: code, report };
+  const gate = { failOn: config.failOn, strictNetwork: opts.strictNetwork };
+  const outcome: ScanOutcome = {
+    exitCode: code,
+    failOn: config.failOn,
+    blocking: countBlocking(findings, gate),
+    report,
+  };
   if (opts.sarifFile !== undefined) {
     const sarif = renderSarif(report, allRules, { repoUrl: REPO_URL, version: VERSION });
     const target = resolve(process.cwd(), opts.sarifFile);

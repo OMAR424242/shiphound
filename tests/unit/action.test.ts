@@ -135,6 +135,20 @@ describe('runAction', () => {
     expect(second.out).toEqual([]);
   });
 
+  it('counts lookup-unverified findings under strict-network', async () => {
+    const env = setup({ 'package.json': JSON.stringify({ dependencies: { leftpadd: '1.0.0' } }) });
+    const out: string[] = [];
+    const registry = scriptedRegistry({
+      'npm:leftpadd': { status: 'unverified', reason: 'network' },
+    });
+    const code = await runAction(
+      { ...env, INPUT_OFFLINE: 'false', 'INPUT_STRICT-NETWORK': 'true' },
+      { stdout: (t) => void out.push(t), registry },
+    );
+    expect(code).toBe(1);
+    expect(out.join('')).toBe('::error::shiphound found 1 finding(s) at or above high\n');
+  });
+
   it('resolves the config input relative to the workspace', async () => {
     const env = setup({ 'a.sql': BAD_SQL, 'c.json': '{"ignore":["*.sql"]}' });
     const { io: aio } = io();

@@ -106,11 +106,14 @@ describe('runScan', () => {
       { ecosystem: 'npm', name: 'leftpadd', reason: 'network' },
     ]);
     expect(out.exitCode).toBe(0);
+    expect(out.blocking).toBe(0);
     const strict = await runScan(
       { root: dir, ...base, strictNetwork: true },
       { registry, env: {} },
     );
     expect(strict.exitCode).toBe(1);
+    expect(strict.blocking).toBe(1);
+    expect(strict.failOn).toBe('high');
   });
 
   it('throws SarifWriteError carrying the outcome when the target is unwritable', async () => {

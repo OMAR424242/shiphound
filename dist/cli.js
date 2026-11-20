@@ -105927,18 +105927,19 @@ var RANK = { low: 0, medium: 1, high: 2, critical: 3 };
 function severityRank(s) {
   return RANK[s];
 }
-function exitCode(findings, opts) {
+function countBlocking(findings, opts) {
   const threshold = severityRank(opts.failOn);
+  let n = 0;
   for (const f of findings) {
-    if (f.ruleId === "rule-error") return 1;
-    if (f.ruleId === "lookup-unverified") {
-      if (opts.strictNetwork) return 1;
-      continue;
-    }
-    if (f.diagnostic) continue;
-    if (severityRank(f.severity) >= threshold) return 1;
+    if (f.ruleId === "rule-error") n += 1;
+    else if (f.ruleId === "lookup-unverified") {
+      if (opts.strictNetwork) n += 1;
+    } else if (f.diagnostic !== true && severityRank(f.severity) >= threshold) n += 1;
   }
-  return 0;
+  return n;
+}
+function exitCode(findings, opts) {
+  return countBlocking(findings, opts) > 0 ? 1 : 0;
 }
 
 // src/extractors/manifest.ts
@@ -108516,7 +108517,13 @@ async function runScan(opts, deps = {}) {
     configNotes
   };
   const code = exitCode(findings, { failOn: config2.failOn, strictNetwork: opts.strictNetwork });
-  const outcome = { exitCode: code, report };
+  const gate = { failOn: config2.failOn, strictNetwork: opts.strictNetwork };
+  const outcome = {
+    exitCode: code,
+    failOn: config2.failOn,
+    blocking: countBlocking(findings, gate),
+    report
+  };
   if (opts.sarifFile !== void 0) {
     const sarif = renderSarif(report, allRules, { repoUrl: REPO_URL, version: VERSION });
     const target = resolve3(process.cwd(), opts.sarifFile);

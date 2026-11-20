@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exitCode, severityRank } from '../../src/core/exit.js';
+import { countBlocking, exitCode, severityRank } from '../../src/core/exit.js';
 import type { Finding, Severity } from '../../src/core/types.js';
 
 const f = (ruleId: string, severity: Severity, diagnostic?: boolean): Finding => ({
@@ -40,5 +40,25 @@ describe('exitCode', () => {
   });
   it('always fails on rule-error', () => {
     expect(exitCode([f('rule-error', 'low', true)], opts)).toBe(1);
+  });
+});
+
+describe('countBlocking', () => {
+  it('counts findings at or above the threshold only', () => {
+    const l = [f('a', 'critical'), f('b', 'high'), f('c', 'medium')];
+    expect(countBlocking(l, opts)).toBe(2);
+    expect(countBlocking(l, { ...opts, failOn: 'low' })).toBe(3);
+    expect(countBlocking(l, { ...opts, failOn: 'critical' })).toBe(1);
+  });
+  it('ignores diagnostics', () => {
+    expect(countBlocking([f('parse-error', 'critical', true)], opts)).toBe(0);
+  });
+  it('counts rule-error regardless of severity', () => {
+    expect(countBlocking([f('rule-error', 'low', true)], opts)).toBe(1);
+  });
+  it('counts lookup-unverified only under strictNetwork', () => {
+    const l = [f('lookup-unverified', 'low', true), f('lookup-unverified', 'low', true)];
+    expect(countBlocking(l, opts)).toBe(0);
+    expect(countBlocking(l, { ...opts, strictNetwork: true })).toBe(2);
   });
 });

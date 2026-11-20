@@ -78,4 +78,15 @@ describe('renderSummary', () => {
     expect(md).toContain('### Config changes');
     expect(md).toContain('Rule supabase/public-bucket is disabled');
   });
+
+  it('caps the unverified list at 200 entries', () => {
+    const unverified = Array.from({ length: 203 }, (_, i) => ({
+      ecosystem: 'npm' as const,
+      name: `pkg${i}`,
+      reason: 'timeout' as const,
+    }));
+    const md = renderSummary(report({ unverified }));
+    expect(md.split('\n').filter((l) => l.startsWith('- npm '))).toHaveLength(200);
+    expect(md).toContain('… and 3 more');
+  });
 });

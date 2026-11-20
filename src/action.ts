@@ -1,8 +1,7 @@
 import { appendFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ConfigError, loadConfig } from './core/config.js';
+import { ConfigError } from './core/config.js';
 import { sanitize } from './core/sanitize.js';
-import { severityRank } from './core/exit.js';
 import type { Severity } from './core/types.js';
 import { renderSummary } from './reporters/summary.js';
 import {
@@ -74,18 +73,6 @@ export interface ActionIo {
   run?: (opts: ScanOptions) => Promise<ScanOutcome>;
 }
 
-function countBlocking(outcome: ScanOutcome, failOn: Severity, strictNetwork: boolean): number {
-  const threshold = severityRank(failOn);
-  let n = 0;
-  for (const f of outcome.report.findings) {
-    if (f.ruleId === 'rule-error') n += 1;
-    else if (f.ruleId === 'lookup-unverified') {
-      if (strictNetwork) n += 1;
-    } else if (f.diagnostic !== true && severityRank(f.severity) >= threshold) n += 1;
-  }
-  return n;
-}
-
 function emit(report: ScanOutcome['report'], env: NodeJS.ProcessEnv, sarifFile: string): void {
   const summaryFile = env['GITHUB_STEP_SUMMARY'];
   if (summaryFile) appendFileSync(summaryFile, renderSummary(report));
@@ -123,17 +110,9 @@ export async function runAction(env: NodeJS.ProcessEnv, io: ActionIo): Promise<n
     }
     emit(outcome.report, env, inputs.sarifFile);
     if (outcome.exitCode === 0) return 0;
-    const failOn =
-      inputs.failOn ??
-      (await loadConfig({
-        root: workspace,
-        ...(inputs.config !== undefined && { configPath: inputs.config }),
-      }).then(
-        (c) => c.failOn,
-        () => 'high' as Severity,
-      ));
-    const n = countBlocking(outcome, failOn, inputs.strictNetwork);
-    io.stdout(`::error::shiphound found ${n} finding(s) at or above ${failOn}\n`);
+    io.stdout(
+      `::error::shiphound found ${outcome.blocking} finding(s) at or above ${outcome.failOn}\n`,
+    );
     return 1;
   } catch (err) {
     if (err instanceof UsageError || err instanceof ConfigError) {

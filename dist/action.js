@@ -105744,25 +105744,6 @@ function sanitize(value, max = 200) {
   return `${clean.slice(0, end)}\u2026`;
 }
 
-// src/core/exit.ts
-var RANK = { low: 0, medium: 1, high: 2, critical: 3 };
-function severityRank(s) {
-  return RANK[s];
-}
-function exitCode(findings, opts) {
-  const threshold = severityRank(opts.failOn);
-  for (const f of findings) {
-    if (f.ruleId === "rule-error") return 1;
-    if (f.ruleId === "lookup-unverified") {
-      if (opts.strictNetwork) return 1;
-      continue;
-    }
-    if (f.diagnostic) continue;
-    if (severityRank(f.severity) >= threshold) return 1;
-  }
-  return 0;
-}
-
 // src/reporters/summary.ts
 var MAX_ROWS = 200;
 function escapeMarkdown(text) {
@@ -105800,8 +105781,11 @@ function renderSummary(report) {
   }
   if (report.unverified.length > 0) {
     lines.push("", "### Unverified packages (could not be checked)", "");
-    for (const u of report.unverified) {
+    for (const u of report.unverified.slice(0, MAX_ROWS)) {
       lines.push(`- ${u.ecosystem} ${cell(u.name)} (${u.reason})`);
+    }
+    if (report.unverified.length > MAX_ROWS) {
+      lines.push("", `\u2026 and ${report.unverified.length - MAX_ROWS} more`);
     }
   }
   if (report.configNotes.length > 0) {
@@ -105926,6 +105910,26 @@ async function runRules(rules, model, ctx) {
     out.push(f);
   }
   return out.sort(compareFindings);
+}
+
+// src/core/exit.ts
+var RANK = { low: 0, medium: 1, high: 2, critical: 3 };
+function severityRank(s) {
+  return RANK[s];
+}
+function countBlocking(findings, opts) {
+  const threshold = severityRank(opts.failOn);
+  let n = 0;
+  for (const f of findings) {
+    if (f.ruleId === "rule-error") n += 1;
+    else if (f.ruleId === "lookup-unverified") {
+      if (opts.strictNetwork) n += 1;
+    } else if (f.diagnostic !== true && severityRank(f.severity) >= threshold) n += 1;
+  }
+  return n;
+}
+function exitCode(findings, opts) {
+  return countBlocking(findings, opts) > 0 ? 1 : 0;
 }
 
 // src/core/meta.ts
@@ -108507,7 +108511,13 @@ async function runScan(opts, deps = {}) {
     configNotes
   };
   const code = exitCode(findings, { failOn: config2.failOn, strictNetwork: opts.strictNetwork });
-  const outcome = { exitCode: code, report };
+  const gate = { failOn: config2.failOn, strictNetwork: opts.strictNetwork };
+  const outcome = {
+    exitCode: code,
+    failOn: config2.failOn,
+    blocking: countBlocking(findings, gate),
+    report
+  };
   if (opts.sarifFile !== void 0) {
     const sarif = renderSarif(report, allRules, { repoUrl: REPO_URL, version: VERSION });
     const target = resolve3(process.cwd(), opts.sarifFile);
@@ -108561,17 +108571,6 @@ findings-count=${o.findingsCount}
 function escapeCommandData(text) {
   return sanitize(text).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 }
-function countBlocking(outcome, failOn, strictNetwork) {
-  const threshold = severityRank(failOn);
-  let n = 0;
-  for (const f of outcome.report.findings) {
-    if (f.ruleId === "rule-error") n += 1;
-    else if (f.ruleId === "lookup-unverified") {
-      if (strictNetwork) n += 1;
-    } else if (f.diagnostic !== true && severityRank(f.severity) >= threshold) n += 1;
-  }
-  return n;
-}
 function emit(report, env, sarifFile) {
   const summaryFile = env["GITHUB_STEP_SUMMARY"];
   if (summaryFile) appendFileSync(summaryFile, renderSummary(report));
@@ -108607,16 +108606,10 @@ async function runAction(env, io) {
     }
     emit(outcome.report, env, inputs.sarifFile);
     if (outcome.exitCode === 0) return 0;
-    const failOn = inputs.failOn ?? await loadConfig({
-      root: workspace,
-      ...inputs.config !== void 0 && { configPath: inputs.config }
-    }).then(
-      (c) => c.failOn,
-      () => "high"
+    io.stdout(
+      `::error::shiphound found ${outcome.blocking} finding(s) at or above ${outcome.failOn}
+`
     );
-    const n = countBlocking(outcome, failOn, inputs.strictNetwork);
-    io.stdout(`::error::shiphound found ${n} finding(s) at or above ${failOn}
-`);
     return 1;
   } catch (err) {
     if (err instanceof UsageError || err instanceof ConfigError) {

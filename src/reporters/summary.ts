@@ -49,8 +49,11 @@ export function renderSummary(report: ScanReport): string {
 
   if (report.unverified.length > 0) {
     lines.push('', '### Unverified packages (could not be checked)', '');
-    for (const u of report.unverified) {
+    for (const u of report.unverified.slice(0, MAX_ROWS)) {
       lines.push(`- ${u.ecosystem} ${cell(u.name)} (${u.reason})`);
+    }
+    if (report.unverified.length > MAX_ROWS) {
+      lines.push('', `… and ${report.unverified.length - MAX_ROWS} more`);
     }
   }
 
