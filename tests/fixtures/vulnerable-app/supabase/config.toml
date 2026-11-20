@@ -1,0 +1,5 @@
+project_id = "vulnerable-app"
+
+[storage.buckets.avatars]
+public = true
+file_size_limit = "50MiB"
