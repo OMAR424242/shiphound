@@ -5,3 +5,4 @@ dist-smoke/
 *.sarif
 .superpowers/
 .shiphound-cache/
+dist/

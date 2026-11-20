@@ -24,7 +24,7 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run --coverage",
-    "build": "tsc --noEmit -p .",
+    "build": "node scripts/build.mjs",
     "schema": "node scripts/gen-schema.mjs",
     "schema:check": "node scripts/gen-schema.mjs --check",
     "ci": "npm run lint && npm run format:check && npm run typecheck && npm run test && npm run build && npm run schema:check"

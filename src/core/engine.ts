@@ -52,6 +52,13 @@ function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** Report order: file, line, rule id, message. */
+export function compareFindings(a: Finding, b: Finding): number {
+  return (
+    cmp(a.file, b.file) || a.line - b.line || cmp(a.ruleId, b.ruleId) || cmp(a.message, b.message)
+  );
+}
+
 function unverifiedDiagnostics(model: ProjectModel, ctx: RuleContext): Finding[] {
   const reasons = new Map<string, string>();
   for (const u of ctx.registry.unverified()) reasons.set(`${u.ecosystem}:${u.name}`, u.reason);
@@ -97,11 +104,5 @@ export async function runRules(
     seen.add(f.fingerprint);
     out.push(f);
   }
-  return out.sort(
-    (a, b) =>
-      cmp(a.file, b.file) ||
-      a.line - b.line ||
-      cmp(a.ruleId, b.ruleId) ||
-      cmp(a.message, b.message),
-  );
+  return out.sort(compareFindings);
 }
