@@ -1,0 +1,35 @@
+name: shiphound
+description: Scan a repo for Supabase misconfigurations and suspicious npm/PyPI dependencies.
+author: shiphound
+branding:
+  icon: shield
+  color: red
+inputs:
+  fail-on:
+    description: Fail at or above this severity (critical, high, medium, low). Overrides failOn in the config file.
+    required: false
+    default: ''
+  config:
+    description: Config file, resolved relative to the workspace. Defaults to shiphound.config.json in the workspace.
+    required: false
+    default: ''
+  sarif-file:
+    description: Path of the SARIF 2.1.0 report to write, for github/codeql-action/upload-sarif.
+    required: false
+    default: shiphound.sarif
+  offline:
+    description: Skip registry lookups (true or false).
+    required: false
+    default: 'false'
+  strict-network:
+    description: Fail when a package could not be verified (true or false).
+    required: false
+    default: 'false'
+outputs:
+  sarif-file:
+    description: Path of the SARIF report that was written.
+  findings-count:
+    description: Number of findings, not counting diagnostic notes.
+runs:
+  using: node24
+  main: dist/action.js
