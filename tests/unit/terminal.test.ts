@@ -70,16 +70,16 @@ const mixed = report({
 describe('renderTerminal', () => {
   it('renders a mixed report without color', () => {
     expect(renderTerminal(mixed, { color: false })).toMatchInlineSnapshot(`
-      "src/a.ts
+      "File: src/a.ts
         3  CRITICAL  service-key  Service key in code
             -> Move it to a server-only env var
         10  MEDIUM    open-policy  Policy is USING (true)
-      supabase/m.sql
+      File: supabase/m.sql
         7  HIGH      rls-disabled  RLS disabled on public.users
             -> ALTER TABLE ... ENABLE ROW LEVEL SECURITY
-      package.json
+      File: package.json
         12  LOW       young-package  Package is 2 days old
-      supabase/bad.sql
+      File: supabase/bad.sql
         1  NOTE      parse-error  Could not parse
 
       4 findings: 1 critical, 1 high, 1 medium, 1 low, 1 notes
@@ -150,5 +150,17 @@ describe('renderTerminal', () => {
       // file header, finding, hint, blank, summary, blank, unverified(2), blank, config(2), blank, scanned
       expect(stripped.split('\n')).toHaveLength(13);
     }
+  });
+
+  it('never emits a line starting with a workflow command, even for a ::-named file (I1a)', () => {
+    const out = renderTerminal(
+      report({
+        findings: [f({ file: '::warning title=x::INJECTED.sql', message: '::error::m' })],
+        filesScanned: 1,
+      }),
+      { color: false },
+    );
+    expect(out.split('\n')[0]).toBe('File: ::warning title=x::INJECTED.sql');
+    for (const line of out.split('\n')) expect(line).not.toMatch(/^::/);
   });
 });

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ConfigError } from './core/config.js';
 import { VERSION } from './core/meta.js';
+import { sanitize } from './core/sanitize.js';
 import type { Severity } from './core/types.js';
 import type { RegistryClient } from './registry/types.js';
 import { renderTerminal } from './reporters/terminal.js';
@@ -116,11 +117,11 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, io: CliIo): P
     if (err instanceof SarifWriteError) {
       const color = !env['NO_COLOR'] && io.isTTY && !argv.includes('--no-color');
       io.stdout(renderTerminal(err.outcome.report, { color }) + '\n');
-      io.stderr(`shiphound: ${err.message}\n`);
+      io.stderr(`shiphound: ${sanitize(err.message, 1000)}\n`);
       return 2;
     }
     if (err instanceof UsageError || err instanceof ConfigError) {
-      io.stderr(`shiphound: ${err.message}\n`);
+      io.stderr(`shiphound: ${sanitize(err.message, 1000)}\n`);
     } else {
       io.stderr('shiphound: unexpected error\n');
       if (env['SHIPHOUND_DEBUG'] === '1') {

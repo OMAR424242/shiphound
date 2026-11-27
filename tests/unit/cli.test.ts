@@ -125,6 +125,19 @@ describe('main', () => {
     expect(err).toMatch(/^shiphound: /);
   });
 
+  it('a hostile config key cannot forge lines or escapes on stderr (I1b)', async () => {
+    writeFileSync(
+      join(dir, 'shiphound.config.json'),
+      JSON.stringify({ 'x\n::error::FORGED\u001b[31m': 1 }),
+    );
+    expect(await main(['scan', dir, '--offline'], {}, io())).toBe(2);
+    expect(err).toMatch(/^shiphound: /);
+    expect(err.endsWith('\n')).toBe(true);
+    expect(err.slice(0, -1)).not.toContain('\n');
+    expect(err).not.toContain('\u001b');
+    for (const line of err.split('\n')) expect(line).not.toMatch(/^::/);
+  });
+
   it('findings give exit 1 with a trailing newline, colored on a TTY', async () => {
     bad();
     expect(await main(['scan', dir, '--offline'], {}, io())).toBe(1);

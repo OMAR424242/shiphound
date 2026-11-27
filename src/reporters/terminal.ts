@@ -32,7 +32,7 @@ export function renderTerminal(report: ScanReport, opts: { color: boolean }): st
   for (const finding of report.findings) {
     if (finding.file !== currentFile) {
       currentFile = finding.file;
-      lines.push(wrap(color, BOLD, sanitize(finding.file)));
+      lines.push(wrap(color, BOLD, `File: ${sanitize(finding.file)}`));
     }
     const diagnostic = finding.diagnostic === true;
     if (diagnostic) notes += 1;
