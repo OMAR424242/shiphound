@@ -45,16 +45,16 @@ Demo repository and screenshots: coming soon.
 
 <!-- rules:start -->
 
-| Rule                                                                 | Default severity | What it detects                                 |
-| -------------------------------------------------------------------- | ---------------- | ----------------------------------------------- |
-| [`supabase/rls-disabled`](#supabaserls-disabled)                     | high             | Row-level security disabled on an exposed table |
-| [`supabase/permissive-policy`](#supabasepermissive-policy)           | high             | RLS policy allows everything                    |
-| [`supabase/public-bucket`](#supabasepublic-bucket)                   | medium           | Storage bucket is public                        |
-| [`supabase/service-role-in-code`](#supabaseservice-role-in-code)     | critical         | Service-role key hard-coded in source           |
-| [`supabase/service-role-in-client`](#supabaseservice-role-in-client) | critical         | Service-role key referenced in client code      |
-| [`supabase/service-role-in-env`](#supabaseservice-role-in-env)       | critical         | Service-role key committed in an env file       |
-| [`deps/not-found`](#depsnot-found)                                   | high             | Dependency does not exist in the registry       |
-| [`deps/recently-published`](#depsrecently-published)                 | medium           | Dependency was published very recently          |
+| Rule                                                                 | Default severity | What it detects                                  |
+| -------------------------------------------------------------------- | ---------------- | ------------------------------------------------ |
+| [`supabase/rls-disabled`](#supabaserls-disabled)                     | high             | Row-level security disabled on an exposed table  |
+| [`supabase/permissive-policy`](#supabasepermissive-policy)           | high             | RLS policy allows everything                     |
+| [`supabase/public-bucket`](#supabasepublic-bucket)                   | medium           | Storage bucket is public                         |
+| [`supabase/service-role-in-code`](#supabaseservice-role-in-code)     | critical         | Service-role key hard-coded in source            |
+| [`supabase/service-role-in-client`](#supabaseservice-role-in-client) | critical         | Service-role key referenced in client code       |
+| [`supabase/service-role-in-env`](#supabaseservice-role-in-env)       | critical         | Service-role key in an env file git would commit |
+| [`deps/not-found`](#depsnot-found)                                   | high             | Dependency does not exist in the registry        |
+| [`deps/recently-published`](#depsrecently-published)                 | medium           | Dependency was published very recently           |
 
 <!-- rules:end -->
 

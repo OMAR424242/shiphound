@@ -5,7 +5,7 @@ const ID = 'supabase/service-role-in-env';
 
 export const serviceRoleInEnv: Rule = {
   id: ID,
-  title: 'Service-role key committed in an env file',
+  title: 'Service-role key in an env file git would commit',
   defaultSeverity: 'critical',
   docs: 'supabaseservice-role-in-env',
   check(model) {
@@ -14,7 +14,7 @@ export const serviceRoleInEnv: Rule = {
       'env-literal',
       model,
       (c) =>
-        `A Supabase service-role key (${c.redacted}) is committed in this env file${c.variable ? ` as ${c.variable}` : ''}.`,
+        `A Supabase service-role key (${c.redacted}) is in this env file, which is tracked or not gitignored${c.variable ? ` as ${c.variable}` : ''}.`,
       'Rotate this key in the Supabase dashboard now, then load it from a server-only environment variable.',
     );
   },

@@ -100,17 +100,21 @@ describe('supabase service-role rules', () => {
     });
   });
 
+  it('env: title says the file is one git would commit (L1)', () => {
+    expect(serviceRoleInEnv.title).toBe('Service-role key in an env file git would commit');
+  });
+
   it('env: exact message with and without a variable', async () => {
     const [a] = await run(serviceRoleInEnv, modelOf(env()));
     expect(a?.message).toBe(
-      `A Supabase service-role key (${REDACTED}) is committed in this env file as SUPABASE_SERVICE_ROLE_KEY.`,
+      `A Supabase service-role key (${REDACTED}) is in this env file, which is tracked or not gitignored as SUPABASE_SERVICE_ROLE_KEY.`,
     );
     expect(a?.hint).toBe(
       'Rotate this key in the Supabase dashboard now, then load it from a server-only environment variable.',
     );
     const [b] = await run(serviceRoleInEnv, modelOf(env({ variable: undefined })));
     expect(b?.message).toBe(
-      `A Supabase service-role key (${REDACTED}) is committed in this env file.`,
+      `A Supabase service-role key (${REDACTED}) is in this env file, which is tracked or not gitignored.`,
     );
   });
 
