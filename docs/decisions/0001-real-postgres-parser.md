@@ -46,7 +46,7 @@ Real Windows installation is verified in the Task 22 CI matrix.
 
 ## Consequences
 
-- **Install weight (measured with `du` on `node_modules`):** 7.3 MB for `@libpg-query` (of which `libpg-query.wasm` is 2.0 MB), 2.8 MB for `@launchql/protobufjs` and 0.1 MB for `@pgsql/types`. About 10 MB in total (`du -sk`: 7464 + 2956 + 132 KB, counting disk blocks).
+- **Install weight (measured with `du` on `node_modules`):** 7.3 MB for `@libpg-query` (of which `libpg-query.wasm` is 2.0 MB), 2.8 MB for `@launchql/protobufjs` and 0.1 MB for `@pgsql/types`. About 10 MB in total (`du -sk` on the current tree: 7464, 2956 and 132 KB).
 - **Shipped CLI (`npm run build`):** `dist/cli.js` is 4,599,340 bytes (4.4 MiB, mostly protobufjs and the emscripten glue), `dist/action.js` is 4,598,609 bytes, and `dist/libpg-query.wasm` is 2,085,453 bytes (2.0 MiB), copied beside them.
 - **Parse time (Node 22.23, Linux, bundled with the shipped banner, wasm beside the bundle):** the first call pays about 15 ms for WASM initialization. A typical migration (7 statements, 544 bytes with a table, RLS, two policies, a grant and an index) parses in about 0.2 ms (median of 20 warm runs). A single 1 MiB statement parses in about 15 ms warm (40 ms first). About 650 KB of 9,000 small statements, with line mapping, takes 65 to 90 ms. Parsing is not a bottleneck against the 1 MiB per-file cap.
 - **Parse-error behavior:** invalid SQL makes `parseSql` reject with `SqlParseError` (the library's message, original error as `cause`). Callers must catch it and report the file as a `parse-error` finding rather than crashing the scan, so one unparseable file never aborts a run.

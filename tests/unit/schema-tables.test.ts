@@ -254,6 +254,30 @@ describe('extractSchema adversarial probes', () => {
     expect(schema.policies.map((p) => [p.table, p.name, p.at.line])).toEqual([['notes', 'p', 1]]);
   });
 
+  it('keeps RLS on a renamed table when the old name is dropped afterwards', async () => {
+    const t = await run(
+      sql(
+        'a.sql',
+        'create table a (id int);\nalter table a enable row level security;\n' +
+          'alter table a rename to b;\ndrop table if exists a;',
+      ),
+    );
+    expect(t.has('public.a')).toBe(false);
+    expect(t.get('public.b')?.rlsEnabled).toBe(true);
+  });
+
+  it('does not see grants inside DO blocks (documented limitation)', async () => {
+    const t = await run(
+      sql(
+        'a.sql',
+        'create table t (id int);\n' +
+          "do $$ begin execute 'grant select on public.t to anon'; end $$;\n" +
+          'do $$ begin grant select on public.t to anon; end $$;',
+      ),
+    );
+    expect(t.get('public.t')?.grantedTo.size).toBe(0);
+  });
+
   it('parses a single statement close to the 1 MiB cap with the right line', async () => {
     const pad = 'x'.repeat(1024 * 1024 - 200);
     const text = `create table big (id int);\ninsert into big values ('${pad}');\ncreate table after_it (id int);`;
