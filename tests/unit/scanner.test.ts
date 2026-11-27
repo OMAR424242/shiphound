@@ -180,18 +180,57 @@ describe('scanRepo caps and errors', () => {
     expect(diagnostics).toHaveLength(1);
   });
 
-  it('caps the file count after sorting and emits one overflow diagnostic', async () => {
+  it('caps the file count and emits one scan-incomplete diagnostic (I3)', async () => {
     for (const n of ['d', 'a', 'c', 'b', 'e']) put(`${n}.txt`, n);
     const { files, diagnostics } = await scanRepo(root, config, { maxFiles: 3 });
     expect(files.map((f) => f.path)).toEqual(['a.txt', 'b.txt', 'c.txt']);
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]).toMatchObject({
-      ruleId: 'parse-error',
-      severity: 'medium',
-      diagnostic: true,
-      file: '.',
-      line: 1,
-    });
+    expect(diagnostics).toEqual([
+      {
+        ruleId: 'scan-incomplete',
+        severity: 'high',
+        diagnostic: true,
+        file: '.',
+        line: 1,
+        message: 'file limit reached: 2 files not scanned',
+        fingerprint: fingerprint('scan-incomplete', '.', 'cap'),
+      },
+    ]);
+  });
+
+  it('fills the cap by kind priority: sql, env, toml, manifest, npmrc, source, text (I3)', async () => {
+    put('a.txt', 'x');
+    put('a.ts', '');
+    put('.npmrc', '');
+    put('package.json', '{}');
+    put('supabase/config.toml', '');
+    put('.env', 'A=1');
+    put('zz/supabase/migrations/001.sql', 'create table t (id int);');
+    put('aa/002.sql', '');
+    const order = async (maxFiles: number): Promise<string[]> =>
+      (await scanRepo(root, config, { maxFiles })).files.map((f) => f.path);
+    expect(await order(1)).toEqual(['aa/002.sql']);
+    expect(await order(2)).toEqual(['aa/002.sql', 'zz/supabase/migrations/001.sql']);
+    expect(await order(3)).toEqual(['.env', 'aa/002.sql', 'zz/supabase/migrations/001.sql']);
+    expect((await order(7)).sort()).toEqual(
+      [
+        '.env',
+        '.npmrc',
+        'a.ts',
+        'aa/002.sql',
+        'package.json',
+        'supabase/config.toml',
+        'zz/supabase/migrations/001.sql',
+      ].sort(),
+    );
+  });
+
+  it('gitignored files do not consume the cap (no git work tree) (I3)', async () => {
+    put('.gitignore', '.venv/\n');
+    for (let i = 0; i < 10; i++) put(`.venv/lib/m${i}.py`, 'x');
+    put('supabase/migrations/001.sql', 'create table t (id int);');
+    const { files, diagnostics } = await scanRepo(root, config, { maxFiles: 3 });
+    expect(files.map((f) => f.path)).toEqual(['.gitignore', 'supabase/migrations/001.sql']);
+    expect(diagnostics).toEqual([]);
   });
 
   it('reports unreadable files without throwing', async () => {
@@ -207,15 +246,15 @@ describe('scanRepo caps and errors', () => {
 });
 
 describe('scanRepo tracked (no git work tree)', () => {
-  it('uses .gitignore via the ignore package', async () => {
+  it('uses .gitignore via the ignore package; ignored files are not returned', async () => {
     put('.gitignore', '.env\nbuild/\n');
     put('.env', 'A=1');
     put('sub/.env.local', 'A=1');
     put('build/out.js', '');
     const { files } = await scanRepo(root, config);
     const tracked = Object.fromEntries(files.map((f) => [f.path, f.tracked]));
-    expect(tracked['.env']).toBe(false);
-    expect(tracked['build/out.js']).toBe(false);
+    expect(tracked['.env']).toBeUndefined();
+    expect(tracked['build/out.js']).toBeUndefined();
     expect(tracked['sub/.env.local']).toBe(true);
     expect(tracked['.gitignore']).toBe(true);
   });
@@ -232,21 +271,43 @@ describe('scanRepo tracked (no git work tree)', () => {
     put('local.env', 'A=1');
     const { files } = await scanRepo(root, config);
     const tracked = Object.fromEntries(files.map((f) => [f.path, f.tracked]));
-    expect(tracked['pkg/local.env']).toBe(false);
+    expect(tracked['pkg/local.env']).toBeUndefined();
     expect(tracked['local.env']).toBe(true);
   });
 });
 
 describe.skipIf(!gitAvailable())('scanRepo tracked (git work tree)', () => {
-  it('treats git-ignored files as untracked', async () => {
+  it('does not return git-ignored files', async () => {
     execFileSync('git', ['init', '-q'], { cwd: root });
     put('.gitignore', 'ignored/.env\n');
     put('ignored/.env', 'A=1');
     put('kept/.env', 'A=1');
     const { files } = await scanRepo(root, config);
     const tracked = Object.fromEntries(files.map((f) => [f.path, f.tracked]));
-    expect(tracked['ignored/.env']).toBe(false);
+    expect(tracked['ignored/.env']).toBeUndefined();
     expect(tracked['kept/.env']).toBe(true);
+  });
+});
+
+describe.skipIf(!gitAvailable())('scanRepo cap (git work tree)', () => {
+  it('git-ignored files do not consume the cap; tracked and nested-repo files stay (I3)', async () => {
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    put('.gitignore', '.venv/\n*.log\n');
+    for (let i = 0; i < 10; i++) put(`.venv/lib/m${i}.py`, 'x');
+    put('debug.log', 'x');
+    put('kept.log', 'x');
+    execFileSync('git', ['add', '-f', 'kept.log'], { cwd: root });
+    put('nested/n.txt', 'x');
+    execFileSync('git', ['init', '-q'], { cwd: join(root, 'nested') });
+    put('supabase/migrations/001.sql', 'create table t (id int);');
+    const { files, diagnostics } = await scanRepo(root, config, { maxFiles: 4 });
+    expect(files.map((f) => f.path)).toEqual([
+      '.gitignore',
+      'kept.log',
+      'nested/n.txt',
+      'supabase/migrations/001.sql',
+    ]);
+    expect(diagnostics).toEqual([]);
   });
 });
 
@@ -304,7 +365,7 @@ describe.skipIf(!gitAvailable() || process.platform === 'win32')(
       for (const dir of [root, join(root, 'sub')]) {
         const { files } = await scanRepo(dir, config);
         const paths = files.map((f) => f.path);
-        expect(files.find((f) => f.path === 'ignored.txt')?.tracked ?? false).toBe(false);
+        expect(paths).not.toContain('ignored.txt');
         expect(paths.some((p) => p.endsWith('kept.txt'))).toBe(true);
       }
       expect(existsSync(marker())).toBe(false);

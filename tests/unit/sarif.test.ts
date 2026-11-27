@@ -118,12 +118,17 @@ describe('renderSarif', () => {
     });
   });
 
-  it('includes the three pseudo-rules without security-severity', () => {
+  it('includes the four pseudo-rules without security-severity', () => {
     const log = render(report());
     const driverRules = log.runs[0].tool.driver.rules as Any[];
-    expect(driverRules).toHaveLength(allRules.length + 3);
+    expect(driverRules).toHaveLength(allRules.length + 4);
     const pseudo = Object.fromEntries(driverRules.slice(allRules.length).map((r) => [r.id, r]));
-    expect(Object.keys(pseudo)).toEqual(['parse-error', 'lookup-unverified', 'rule-error']);
+    expect(Object.keys(pseudo)).toEqual([
+      'parse-error',
+      'lookup-unverified',
+      'rule-error',
+      'scan-incomplete',
+    ]);
     expect(pseudo['parse-error']).toMatchObject({
       shortDescription: { text: 'File could not be parsed' },
       defaultConfiguration: { level: 'warning' },
@@ -136,6 +141,10 @@ describe('renderSarif', () => {
     expect(pseudo['rule-error']).toMatchObject({
       shortDescription: { text: 'A rule crashed' },
       defaultConfiguration: { level: 'error' },
+    });
+    expect(pseudo['scan-incomplete']).toMatchObject({
+      defaultConfiguration: { level: 'error' },
+      helpUri: `${opts.repoUrl}#diagnostics`,
     });
     for (const p of Object.values(pseudo) as Any[]) {
       expect(p.properties?.['security-severity']).toBeUndefined();

@@ -33,6 +33,11 @@ describe('exitCode', () => {
   it('never fails on parse-error', () => {
     expect(exitCode([f('parse-error', 'critical', true)], opts)).toBe(0);
   });
+  it('always fails on scan-incomplete, whatever failOn (I3)', () => {
+    const l = [f('scan-incomplete', 'high', true)];
+    expect(exitCode(l, { ...opts, failOn: 'critical' })).toBe(1);
+    expect(countBlocking(l, { ...opts, failOn: 'critical' })).toBe(1);
+  });
   it('fails on lookup-unverified only with strictNetwork', () => {
     const l = [f('lookup-unverified', 'low', true)];
     expect(exitCode(l, opts)).toBe(0);

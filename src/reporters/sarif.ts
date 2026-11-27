@@ -24,6 +24,11 @@ const PSEUDO_RULES: ReadonlyArray<{ id: string; level: SarifLevel; description: 
   { id: 'parse-error', level: 'warning', description: 'File could not be parsed' },
   { id: 'lookup-unverified', level: 'note', description: 'Registry lookup was inconclusive' },
   { id: 'rule-error', level: 'error', description: 'A rule crashed' },
+  {
+    id: 'scan-incomplete',
+    level: 'error',
+    description: 'File limit reached; some files were not scanned',
+  },
 ];
 
 /** Strips controls without truncating, and makes lone surrogates encodable (U+FFFD). */

@@ -14,7 +14,7 @@ export interface Finding {
   line: number;
   fingerprint: string;
   hint?: string;
-  diagnostic?: boolean; // parse-error / lookup-unverified / rule-error
+  diagnostic?: boolean; // parse-error / lookup-unverified / rule-error / scan-incomplete
 }
 export type FileKind = 'sql' | 'env' | 'source' | 'manifest' | 'toml' | 'npmrc' | 'text';
 export interface ScannedFile {

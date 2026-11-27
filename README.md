@@ -102,11 +102,12 @@ A package whose first publish date is younger than `minPackageAgeDays` (default 
 
 ## Diagnostics
 
-Diagnostics are notes about the scan itself, not security findings. They never count toward `--fail-on`, except `rule-error`.
+Diagnostics are notes about the scan itself, not security findings. They never count toward `--fail-on`, except `rule-error` and `scan-incomplete`, which always fail the run.
 
-- **`parse-error`**: a file could not be parsed or exceeded a size limit (1 MiB per file, 20,000 files), or a dependency name is not valid npm/PyPI syntax. The file is skipped and the scan continues.
+- **`parse-error`**: a file could not be parsed or exceeded the 1 MiB per-file size limit, or a dependency name is not valid npm/PyPI syntax. The file is skipped and the scan continues.
 - **`lookup-unverified`**: a registry lookup was inconclusive (offline, timeout, rate limit, server error). The package is listed in its own block in the report. It fails the run only with `--strict-network`.
 - **`rule-error`**: a rule crashed. The scan continues with the other rules and exits 1, so a broken rule cannot pass silently. Set `SHIPHOUND_DEBUG=1` to print the stack.
+- **`scan-incomplete`**: the repository has more than 20,000 scannable files, so some were not scanned (`file limit reached: N files not scanned`). Gitignored files are not counted. When the limit bites, SQL, env, `supabase/config.toml`, manifest and `.npmrc` files are scanned first, then source, then other text files. The run always exits 1, so a partial scan cannot pass silently; use the `ignore` config option to exclude what you do not need scanned.
 
 ## Usage
 
@@ -128,11 +129,11 @@ shiphound scan [path] [options]
 
 ### Exit codes
 
-| Code | Meaning                                                                                             |
-| ---- | --------------------------------------------------------------------------------------------------- |
-| 0    | No finding at or above `--fail-on`.                                                                 |
-| 1    | A finding at or above `--fail-on`, a `rule-error`, or unverified packages under `--strict-network`. |
-| 2    | Usage or config error, or the SARIF file could not be written.                                      |
+| Code | Meaning                                                                                                                  |
+| ---- | ------------------------------------------------------------------------------------------------------------------------ |
+| 0    | No finding at or above `--fail-on`.                                                                                      |
+| 1    | A finding at or above `--fail-on`, a `rule-error` or `scan-incomplete`, or unverified packages under `--strict-network`. |
+| 2    | Usage or config error, or the SARIF file could not be written.                                                           |
 
 ### Environment variables
 
@@ -215,7 +216,7 @@ Code scanning results (PR annotations and the Security tab) need a public reposi
 
 **Terminal.** Findings are grouped by file with severity, line, rule id and a one-line fix. Unverified packages get their own block. Secret values are always redacted to a short prefix.
 
-**SARIF 2.1.0** (`--sarif-file`). One run; `tool.driver.rules` is generated from the rule list, and each rule's `helpUri` points at its section in this README. Levels: critical and high map to `error`, medium to `warning`, low to `note`. Diagnostics: `parse-error` maps to `warning`, `lookup-unverified` to `note`, `rule-error` to `error`. Each rule carries a numeric `security-severity` so GitHub sorts alerts correctly, and fingerprints do not depend on line numbers, so alerts do not reopen when code moves.
+**SARIF 2.1.0** (`--sarif-file`). One run; `tool.driver.rules` is generated from the rule list, and each rule's `helpUri` points at its section in this README. Levels: critical and high map to `error`, medium to `warning`, low to `note`. Diagnostics: `parse-error` maps to `warning`, `lookup-unverified` to `note`, `rule-error` and `scan-incomplete` to `error`. Each rule carries a numeric `security-severity` so GitHub sorts alerts correctly, and fingerprints do not depend on line numbers, so alerts do not reopen when code moves.
 
 File paths, SQL identifiers, policy names and package names come from the scanned repository, which may be hostile. They are stripped of control characters and truncated before they are printed, written or sent to the job summary.
 

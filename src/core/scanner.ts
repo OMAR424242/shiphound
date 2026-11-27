@@ -80,6 +80,31 @@ function classify(path: string): FileKind {
   return 'text';
 }
 
+/** Kinds that carry Supabase and dependency findings are scanned first when the cap bites. */
+const KIND_PRIORITY: Record<FileKind, number> = {
+  sql: 0,
+  env: 1,
+  toml: 2,
+  manifest: 3,
+  npmrc: 4,
+  source: 5,
+  text: 6,
+};
+
+const byPath = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+function scanIncomplete(skipped: number): Finding {
+  return {
+    ruleId: 'scan-incomplete',
+    severity: 'high',
+    message: `file limit reached: ${skipped} files not scanned`,
+    file: '.',
+    line: 1,
+    fingerprint: fingerprint('scan-incomplete', '.', 'cap'),
+    diagnostic: true,
+  };
+}
+
 function diag(file: string, message: string, key: string): Finding {
   return {
     ruleId: 'parse-error',
@@ -92,16 +117,36 @@ function diag(file: string, message: string, key: string): Finding {
   };
 }
 
-/** Paths git does not ignore (tracked or untracked-but-not-ignored), or undefined outside a work tree. */
-async function gitVisiblePaths(root: string): Promise<Set<string> | undefined> {
+interface GitView {
+  /** Paths git does not ignore (tracked or untracked-but-not-ignored). */
+  visible: Set<string>;
+  /** Untracked paths git ignores; directories end with '/'. */
+  ignored: Set<string>;
+}
+
+/** What git sees under root, or undefined outside a work tree. */
+async function gitView(root: string): Promise<GitView | undefined> {
   try {
     const inside = await git(['rev-parse', '--is-inside-work-tree'], root);
     if (inside.stdout.trim() !== 'true') return undefined;
     const list = await git(['ls-files', '-z', '--cached', '--others', '--exclude-standard'], root);
-    return new Set(list.stdout.split('\0').filter((p) => p !== ''));
+    const ignored = await git(
+      ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
+      root,
+    );
+    const split = (out: string): Set<string> => new Set(out.split('\0').filter((p) => p !== ''));
+    return { visible: split(list.stdout), ignored: split(ignored.stdout) };
   } catch {
     return undefined;
   }
+}
+
+function isGitIgnored(ignored: Set<string>, path: string): boolean {
+  if (ignored.has(path)) return true;
+  for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
+    if (ignored.has(path.slice(0, i + 1))) return true;
+  }
+  return false;
 }
 
 /** Fallback: root and nested .gitignore files applied with the `ignore` package. */
@@ -152,23 +197,25 @@ export async function scanRepo(
     followSymbolicLinks: false,
     ignore: [...ALWAYS_IGNORED, ...config.ignore],
   });
-  found.sort();
-  let candidates = found;
-  if (found.length > maxFiles) {
-    candidates = found.slice(0, maxFiles);
-    diagnostics.push(
-      diag(
-        '.',
-        `Repository has ${found.length} files; only the first ${maxFiles} were scanned (file-count cap).`,
-        'file-cap',
-      ),
-    );
-  }
 
-  const gitVisible = await gitVisiblePaths(absRoot);
-  const isIgnored = gitVisible ? undefined : await buildGitignoreMatcher(absRoot);
-  const isTracked = (path: string): boolean =>
-    gitVisible ? gitVisible.has(path) : !isIgnored!(path);
+  const view = await gitView(absRoot);
+  const fallbackIgnored = view ? undefined : await buildGitignoreMatcher(absRoot);
+  const ignoredPath = (path: string): boolean =>
+    view ? isGitIgnored(view.ignored, path) : fallbackIgnored!(path);
+  const isTracked = (path: string): boolean => (view ? view.visible.has(path) : true);
+
+  // Ignored files are not candidates, so they cannot exhaust the cap.
+  const eligible = found
+    .filter((path) => !ignoredPath(path))
+    .map((path) => ({ path, rank: KIND_PRIORITY[classify(path)] }))
+    .sort((a, b) => a.rank - b.rank || byPath(a.path, b.path))
+    .map((c) => c.path);
+  let candidates = eligible;
+  if (eligible.length > maxFiles) {
+    candidates = eligible.slice(0, maxFiles);
+    diagnostics.push(scanIncomplete(eligible.length - maxFiles));
+  }
+  candidates.sort(byPath);
 
   async function load(path: string): Promise<Outcome> {
     const absPath = join(absRoot, ...path.split('/'));

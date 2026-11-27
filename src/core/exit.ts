@@ -14,7 +14,7 @@ export function countBlocking(
   const threshold = severityRank(opts.failOn);
   let n = 0;
   for (const f of findings) {
-    if (f.ruleId === 'rule-error') n += 1;
+    if (f.ruleId === 'rule-error' || f.ruleId === 'scan-incomplete') n += 1;
     else if (f.ruleId === 'lookup-unverified') {
       if (opts.strictNetwork) n += 1;
     } else if (f.diagnostic !== true && severityRank(f.severity) >= threshold) n += 1;
