@@ -60,4 +60,15 @@ describe('check-no-secrets', () => {
     track('m.wasm', secretKey);
     expect(run()).toEqual({ code: 0, out: '' });
   });
+
+  it('exits 2 with a short message outside a git repository', () => {
+    const plain = mkdtempSync(join(tmpdir(), 'shiphound-nogit-'));
+    try {
+      const r = spawnSync(process.execPath, [SCRIPT, plain], { encoding: 'utf8' });
+      expect(r.status).toBe(2);
+      expect(r.stderr).toBe('check-no-secrets: git ls-files failed\n');
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+  });
 });

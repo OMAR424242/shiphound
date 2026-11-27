@@ -7,10 +7,20 @@ import { join } from 'node:path';
 const PATTERNS = [/eyJ[A-Za-z0-9_-]{20,}\.eyJ/, /sb_secret_[A-Za-z0-9_-]{10,}/];
 
 const cwd = process.argv[2] ?? process.cwd();
-const files = execFileSync('git', ['ls-files', '-z'], { cwd, maxBuffer: 64 * 1024 * 1024 })
-  .toString('utf8')
-  .split('\0')
-  .filter(Boolean);
+let files;
+try {
+  files = execFileSync('git', ['ls-files', '-z'], {
+    cwd,
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+    .toString('utf8')
+    .split('\0')
+    .filter(Boolean);
+} catch {
+  console.error('check-no-secrets: git ls-files failed');
+  process.exit(2);
+}
 
 const hits = [];
 for (const file of files) {
