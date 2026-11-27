@@ -179,12 +179,12 @@ export function createRegistryClient(opts: RegistryOptions): RegistryClient {
     return unverified(last);
   }
 
-  async function resolve(eco: Ecosystem, name: string, key: string): Promise<LookupResult> {
+  async function resolve(eco: Ecosystem, name: string, cacheKey: string): Promise<LookupResult> {
     const valid = eco === 'npm' ? isValidNpmName(name) : isValidPypiName(name);
     if (!valid) return unverified('network'); // defense in depth; no request is made
     let cached: LookupResult | undefined;
     try {
-      cached = opts.cache?.get(key);
+      cached = opts.cache?.get(cacheKey);
     } catch {
       // a broken cache must not affect the lookup
     }
@@ -199,7 +199,7 @@ export function createRegistryClient(opts: RegistryOptions): RegistryClient {
       const result = await fetchWithRetries(eco, name);
       if (result.status !== 'unverified') {
         try {
-          opts.cache?.set(key, result);
+          opts.cache?.set(cacheKey, result);
         } catch {
           // a broken cache must not affect the result
         }
@@ -212,10 +212,12 @@ export function createRegistryClient(opts: RegistryOptions): RegistryClient {
 
   return {
     lookup(eco, name) {
-      const key = `${eco}:${eco === 'pypi' ? normalizePypiName(name) : name}`;
+      const norm = eco === 'pypi' ? normalizePypiName(name) : name;
+      const key = `${eco}:${norm}`;
       let p = memo.get(key);
       if (!p) {
-        p = resolve(eco, name, key)
+        // the persistent cache is shared across runs, so its key includes the registry URL
+        p = resolve(eco, name, `${eco}:${bases[eco]}:${norm}`)
           .catch((): LookupResult => unverified('network'))
           .then((r) => {
             if (r.status === 'unverified' && !failed.has(key)) {

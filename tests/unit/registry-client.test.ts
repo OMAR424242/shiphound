@@ -178,7 +178,10 @@ describe('invalid names, offline and cache', () => {
       get: vi.fn((k: string) => store.get(k)),
       set: vi.fn((k: string, r: LookupResult) => void store.set(k, r)),
     };
-    store.set('npm:cached', { status: 'found', createdAt: new Date('2020-01-01T00:00:00Z') });
+    store.set(`npm:${base}:cached`, {
+      status: 'found',
+      createdAt: new Date('2020-01-01T00:00:00Z'),
+    });
     handler = (req, res) => {
       if (req.url === '/gone') res.writeHead(404).end();
       else if (req.url === '/flaky') res.writeHead(403).end();
@@ -194,8 +197,8 @@ describe('invalid names, offline and cache', () => {
     await client.lookup('npm', 'gone');
     await client.lookup('npm', 'flaky');
     expect(cache.set).toHaveBeenCalledTimes(2);
-    expect(store.get('npm:gone')).toEqual({ status: 'not-found' });
-    expect(store.has('npm:flaky')).toBe(false);
+    expect(store.get(`npm:${base}:gone`)).toEqual({ status: 'not-found' });
+    expect(store.has(`npm:${base}:flaky`)).toBe(false);
   });
 
   const memCache = (seed: Record<string, LookupResult>) => {
@@ -210,7 +213,7 @@ describe('invalid names, offline and cache', () => {
   };
 
   it('a HEAD-only cache entry (found/null) does not satisfy needCreatedAt: one GET', async () => {
-    const { cache } = memCache({ 'npm:headonly': { status: 'found', createdAt: null } });
+    const { cache } = memCache({ [`npm:${base}:headonly`]: { status: 'found', createdAt: null } });
     handler = (_req, res) => json(res, { time: { created: '2020-01-01T00:00:00Z' } });
     const { client } = make({ cache, needCreatedAt: true });
     expect(await client.lookup('npm', 'headonly')).toEqual({
@@ -221,7 +224,7 @@ describe('invalid names, offline and cache', () => {
   });
 
   it('a found/null cache entry satisfies a lookup that does not need createdAt', async () => {
-    const { cache } = memCache({ 'npm:headonly': { status: 'found', createdAt: null } });
+    const { cache } = memCache({ [`npm:${base}:headonly`]: { status: 'found', createdAt: null } });
     const { client } = make({ cache, needCreatedAt: false });
     expect(await client.lookup('npm', 'headonly')).toEqual({ status: 'found', createdAt: null });
     expect(hits).toHaveLength(0);
@@ -229,8 +232,8 @@ describe('invalid names, offline and cache', () => {
 
   it('offline answers from the cache with no request', async () => {
     const { cache } = memCache({
-      'npm:warm': { status: 'found', createdAt: new Date('2021-01-01T00:00:00Z') },
-      'pypi:gone': { status: 'not-found' },
+      [`npm:${base}:warm`]: { status: 'found', createdAt: new Date('2021-01-01T00:00:00Z') },
+      [`pypi:${base}:gone`]: { status: 'not-found' },
     });
     const { client } = make({ cache, offline: true });
     expect(await client.lookup('npm', 'warm')).toEqual({
@@ -248,8 +251,24 @@ describe('invalid names, offline and cache', () => {
     expect(hits).toHaveLength(0);
   });
 
+  it('a not-found cached against one base URL is a miss against another (M2)', async () => {
+    const { cache } = memCache({});
+    handler = (req, res) => {
+      if (req.url?.startsWith('/mirror/')) json(res, { time: { created: '2020-01-01T00:00:00Z' } });
+      else res.writeHead(404).end();
+    };
+    const a = make({ cache }).client;
+    expect(await a.lookup('npm', 'pkg')).toEqual({ status: 'not-found' });
+    const b = make({ cache, baseUrls: { npm: `${base}/mirror`, pypi: base } }).client;
+    expect(await b.lookup('npm', 'pkg')).toEqual({
+      status: 'found',
+      createdAt: new Date('2020-01-01T00:00:00Z'),
+    });
+    expect(hits.map((h) => h.url)).toEqual(['/pkg', '/mirror/pkg']);
+  });
+
   it('offline treats a HEAD-only entry as a miss when createdAt is needed', async () => {
-    const { cache } = memCache({ 'npm:headonly': { status: 'found', createdAt: null } });
+    const { cache } = memCache({ [`npm:${base}:headonly`]: { status: 'found', createdAt: null } });
     const { client } = make({ cache, offline: true, needCreatedAt: true });
     expect(await client.lookup('npm', 'headonly')).toEqual(unv('offline'));
     expect(hits).toHaveLength(0);
