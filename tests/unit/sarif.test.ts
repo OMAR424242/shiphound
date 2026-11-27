@@ -193,6 +193,23 @@ describe('renderSarif', () => {
     );
   });
 
+  it('keeps a 300-char path whole (I2)', () => {
+    const file = `${'d'.repeat(150)}/${'é f'.repeat(50)}.sql`;
+    expect(file.length).toBeGreaterThan(300);
+    const uri: string = render(report([f({ file })])).runs[0].results[0].locations[0]
+      .physicalLocation.artifactLocation.uri;
+    expect(uri.split('/').map(decodeURIComponent).join('/')).toBe(file);
+  });
+
+  it('does not throw on a lone surrogate in a file name (I2)', () => {
+    const file = 'src/bad\ud800name.ts';
+    const log = render(report([f({ file })]));
+    expectValid(log);
+    expect(log.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri).toBe(
+      'src/bad%EF%BF%BDname.ts',
+    );
+  });
+
   it('clamps startLine to at least 1', () => {
     const log = render(report([f({ line: 0 }), f({ line: -4 })]));
     expect(

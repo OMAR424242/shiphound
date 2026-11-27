@@ -26,8 +26,9 @@ const PSEUDO_RULES: ReadonlyArray<{ id: string; level: SarifLevel; description: 
   { id: 'rule-error', level: 'error', description: 'A rule crashed' },
 ];
 
+/** Strips controls without truncating, and makes lone surrogates encodable (U+FFFD). */
 function toUri(file: string): string {
-  return sanitize(file).split('/').map(encodeURIComponent).join('/');
+  return sanitize(file, Infinity).toWellFormed().split('/').map(encodeURIComponent).join('/');
 }
 
 function messageText(finding: Finding): string {
