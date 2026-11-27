@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/core/config.js';
 import type { Config } from '../../src/core/config.js';
@@ -271,3 +271,65 @@ describe('scanRepo mixed line endings', () => {
     ]);
   });
 });
+
+describe.skipIf(!gitAvailable() || process.platform === 'win32')(
+  'scanRepo git hardening (C1)',
+  () => {
+    const marker = (): string => join(root, '..', `${basename(root)}-pwned`);
+    afterEach(() => rmSync(marker(), { force: true }));
+
+    it('does not run core.fsmonitor from the scanned work tree config', async () => {
+      execFileSync('git', ['init', '-q'], { cwd: root });
+      put('a.txt', 'a');
+      execFileSync('git', ['add', 'a.txt'], { cwd: root });
+      execFileSync('git', ['config', 'core.fsmonitor', `touch '${marker()}'; false`], {
+        cwd: root,
+      });
+      const { files } = await scanRepo(root, config);
+      expect(files.map((f) => f.path)).toContain('a.txt');
+      expect(existsSync(marker())).toBe(false);
+    });
+
+    it('treats a committed gitdir-shaped directory as no repo and parses .gitignore', async () => {
+      mkdirSync(join(root, 'objects'));
+      mkdirSync(join(root, 'refs'));
+      put('HEAD', 'ref: refs/heads/main\n');
+      put(
+        'config',
+        `[core]\n\tbare = false\n\tworktree = .\n\tfsmonitor = "touch '${marker()}'; false"\n`,
+      );
+      put('.gitignore', 'ignored.txt\n');
+      put('ignored.txt', 'x');
+      put('sub/kept.txt', 'k');
+      for (const dir of [root, join(root, 'sub')]) {
+        const { files } = await scanRepo(dir, config);
+        const paths = files.map((f) => f.path);
+        expect(files.find((f) => f.path === 'ignored.txt')?.tracked ?? false).toBe(false);
+        expect(paths.some((p) => p.endsWith('kept.txt'))).toBe(true);
+      }
+      expect(existsSync(marker())).toBe(false);
+    });
+
+    it('ignores GIT_DIR and GIT_CONFIG_* inherited from the parent environment', async () => {
+      execFileSync('git', ['init', '-q'], { cwd: root });
+      put('secret.env', 'A=1');
+      execFileSync('git', ['add', 'secret.env'], { cwd: root });
+      put('.gitignore', 'secret.env\n');
+      const saved = { ...process.env };
+      process.env.GIT_DIR = join(root, 'no-such-git-dir');
+      process.env.GIT_CONFIG_COUNT = '1';
+      process.env.GIT_CONFIG_KEY_0 = 'core.fsmonitor';
+      process.env.GIT_CONFIG_VALUE_0 = `touch '${marker()}'; false`;
+      try {
+        const { files } = await scanRepo(root, config);
+        // tracked despite matching .gitignore: only git (not the fallback) knows that
+        expect(files.find((f) => f.path === 'secret.env')?.tracked).toBe(true);
+      } finally {
+        for (const k of ['GIT_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0'])
+          if (saved[k] === undefined) delete process.env[k];
+          else process.env[k] = saved[k];
+      }
+      expect(existsSync(marker())).toBe(false);
+    });
+  },
+);

@@ -34,6 +34,38 @@ const SOURCE_EXT = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'vue', 'svel
 
 const execFileAsync = promisify(execFile);
 
+/**
+ * The scanned repo is untrusted: never let its config run commands (core.fsmonitor), never
+ * discover a committed gitdir-shaped directory as a repo, and never inherit git state from
+ * the parent environment.
+ */
+const GIT_SAFE_ARGS = ['-c', 'core.fsmonitor=false', '-c', 'safe.bareRepository=explicit'];
+const GIT_ENV_DROP = new Set([
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_CONFIG_PARAMETERS',
+  'GIT_CONFIG_COUNT',
+]);
+
+function gitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    const key = k.toUpperCase();
+    if (GIT_ENV_DROP.has(key) || /^GIT_CONFIG_(KEY|VALUE)_\d+$/.test(key)) continue;
+    env[k] = v;
+  }
+  return env;
+}
+
+function git(args: string[], cwd: string): Promise<{ stdout: string }> {
+  return execFileAsync('git', [...GIT_SAFE_ARGS, ...args], {
+    cwd,
+    env: gitEnv(),
+    maxBuffer: 256 * 1024 * 1024,
+  });
+}
+
 function classify(path: string): FileKind {
   const name = basename(path);
   if (name === '.env' || name.startsWith('.env.')) return 'env';
@@ -63,15 +95,9 @@ function diag(file: string, message: string, key: string): Finding {
 /** Paths git does not ignore (tracked or untracked-but-not-ignored), or undefined outside a work tree. */
 async function gitVisiblePaths(root: string): Promise<Set<string> | undefined> {
   try {
-    const inside = await execFileAsync('git', ['rev-parse', '--is-inside-work-tree'], {
-      cwd: root,
-    });
+    const inside = await git(['rev-parse', '--is-inside-work-tree'], root);
     if (inside.stdout.trim() !== 'true') return undefined;
-    const list = await execFileAsync(
-      'git',
-      ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-      { cwd: root, maxBuffer: 256 * 1024 * 1024 },
-    );
+    const list = await git(['ls-files', '-z', '--cached', '--others', '--exclude-standard'], root);
     return new Set(list.stdout.split('\0').filter((p) => p !== ''));
   } catch {
     return undefined;
