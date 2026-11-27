@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/core/config.js';
 import type { Config } from '../../src/core/config.js';
 import { fingerprint } from '../../src/core/fingerprint.js';
+import { buildModel } from '../../src/core/model.js';
 import { scanRepo } from '../../src/core/scanner.js';
 
 let root: string;
@@ -246,5 +247,27 @@ describe.skipIf(!gitAvailable())('scanRepo tracked (git work tree)', () => {
     const tracked = Object.fromEntries(files.map((f) => [f.path, f.tracked]));
     expect(tracked['ignored/.env']).toBe(false);
     expect(tracked['kept/.env']).toBe(true);
+  });
+});
+
+describe('scanRepo mixed line endings', () => {
+  it('gives the same model lines for a file mixing CRLF and LF', async () => {
+    const stmts = [
+      'create table a (id int);',
+      'create table b (id int);',
+      'create table c (id int);',
+    ];
+    put('lf.sql', stmts.join('\n'));
+    put('mixed.sql', `${stmts[0]}\r\n\r\n${stmts[1]}\n\r\n${stmts[2]}\r\n`);
+    const { files } = await scanRepo(root, config);
+    const mixed = files.filter((f) => f.path === 'mixed.sql');
+    expect(mixed[0]?.text).not.toContain('\r');
+    const { model, diagnostics } = await buildModel(mixed, config, root);
+    expect(diagnostics).toEqual([]);
+    expect([...model.schema.tables.values()].map((t) => [t.name, t.at.line])).toEqual([
+      ['a', 1],
+      ['b', 3],
+      ['c', 5],
+    ]);
   });
 });

@@ -4,6 +4,7 @@ import type { Config } from '../../../src/core/config.js';
 import type { ApiRole, ProjectModel, RuleContext, TableInfo } from '../../../src/core/types.js';
 import { rlsDisabled } from '../../../src/rules/supabase/rls-disabled.js';
 import { allRules } from '../../../src/rules/index.js';
+import { extractSchema } from '../../../src/extractors/schema.js';
 import { stubRegistry } from '../../helpers/stub-registry.js';
 
 function table(over: Partial<Omit<TableInfo, 'grantedTo'>> & { grantedTo?: ApiRole[] } = {}) {
@@ -136,5 +137,24 @@ describe('supabase/rls-disabled', () => {
     const out = await runRules([rlsDisabled], modelOf(table({ grantedTo: ['anon'] })), c);
     expect(out).toHaveLength(1);
     expect(out[0]?.severity).toBe('low');
+  });
+
+  it('keeps the fingerprint stable when blank lines shift the finding (end to end)', async () => {
+    const file = (text: string) => ({
+      path: 'm.sql',
+      absPath: '/r/m.sql',
+      kind: 'sql' as const,
+      text,
+      tracked: true,
+    });
+    const find = async (text: string) => {
+      const { schema } = await extractSchema([file(text)]);
+      return await run({ ...modelOf(), schema });
+    };
+    const a = await find('create table notes (id int);');
+    const b = await find('\n\n\n-- moved\n\ncreate table notes (id int);');
+    expect(a[0]?.line).toBe(1);
+    expect(b[0]?.line).toBe(6);
+    expect(a[0]?.fingerprint).toBe(b[0]?.fingerprint);
   });
 });

@@ -209,6 +209,63 @@ describe('non-table objects and CTAS', () => {
   });
 });
 
+describe('extractSchema adversarial probes', () => {
+  it('replays equal-prefix filenames in code-unit order (10_ before 2_)', async () => {
+    // Supabase names migrations with a fixed-width timestamp, where code-unit order equals
+    // chronological order. Unpadded numeric prefixes misorder, which the README documents.
+    // Chronologically 2_ (create) precedes 10_ (enable RLS); code-unit order replays 10_ first.
+    const t = await run(
+      sql('m/10_a.sql', 'alter table notes enable row level security;'),
+      sql('m/2_a.sql', 'create table notes (id int);'),
+    );
+    expect(t.get('public.notes')?.rlsEnabled).toBe(false);
+  });
+
+  it('replays fixed-width Supabase timestamps chronologically', async () => {
+    const t = await run(
+      sql('m/20240101120001_rls.sql', 'alter table notes enable row level security;'),
+      sql('m/20240101120000_create.sql', 'create table notes (id int);'),
+    );
+    expect(t.get('public.notes')?.rlsEnabled).toBe(true);
+  });
+
+  it('folds unquoted identifiers across create and alter, but not quoted ones', async () => {
+    const t = await run(
+      sql(
+        'a.sql',
+        'create table Notes (id int);\nalter table NOTES enable row level security;\n' +
+          'create table "Todos" (id int);\nalter table todos enable row level security;',
+      ),
+    );
+    expect(t.get('public.notes')?.rlsEnabled).toBe(true);
+    expect(t.get('public.Todos')?.rlsEnabled).toBe(false);
+    expect(t.has('public.todos')).toBe(false);
+  });
+
+  it('records a policy that precedes its create table in file order', async () => {
+    const { schema } = await extractSchema([
+      sql(
+        'a.sql',
+        'create policy p on notes for select to anon using (true);\n' +
+          'create table notes (id int);\nalter table notes enable row level security;',
+      ),
+    ]);
+    expect(schema.tables.get('public.notes')?.rlsEnabled).toBe(true);
+    expect(schema.policies.map((p) => [p.table, p.name, p.at.line])).toEqual([['notes', 'p', 1]]);
+  });
+
+  it('parses a single statement close to the 1 MiB cap with the right line', async () => {
+    const pad = 'x'.repeat(1024 * 1024 - 200);
+    const text = `create table big (id int);\ninsert into big values ('${pad}');\ncreate table after_it (id int);`;
+    expect(text.length).toBeGreaterThan(1024 * 1024 - 200);
+    const t0 = performance.now();
+    const { schema, diagnostics } = await extractSchema([sql('big.sql', text)]);
+    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(diagnostics).toEqual([]);
+    expect(schema.tables.get('public.after_it')?.at.line).toBe(3);
+  });
+});
+
 describe('buildModel', () => {
   it('wires the schema extractor and root', async () => {
     const { model, diagnostics } = await buildModel(
