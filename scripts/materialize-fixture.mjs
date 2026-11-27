@@ -58,7 +58,7 @@ export async function materializeFixture(name, destDir) {
     await writeFile(target, render(keys));
   }
 
-  execFileSync('git', ['init', '-q'], { cwd: destDir });
-  execFileSync('git', ['add', '-A', '-f'], { cwd: destDir });
+  execFileSync('git', ['init', '-q'], { cwd: destDir, stdio: 'pipe' });
+  execFileSync('git', ['add', '-A', '-f'], { cwd: destDir, stdio: 'pipe' }); // pipe: keep Windows CRLF warnings out of test output
   return { secrets: Object.keys(generated).length > 0 ? [keys.serviceRole, keys.secretKey] : [] };
 }

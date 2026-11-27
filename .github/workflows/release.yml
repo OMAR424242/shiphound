@@ -1,0 +1,36 @@
+# Publishes to npm on a version tag using npm trusted publishing (OIDC): there is no
+# NPM_TOKEN. The trusted publisher (this repository + workflow file release.yml) must be
+# configured on npmjs.com for the package first. A brand-new package may not accept
+# trusted publishing for its very first version; if so, publish that one manually with
+# 2FA, configure the trusted publisher, and use this workflow for later versions.
+# See spec section 10. Push a tag only after the explicit go-ahead.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm >= 11.5.1
+      - name: Ensure npm >= 11.5.1
+        run: |
+          current="$(npm --version)"
+          oldest="$(printf '%s\n%s\n' "$current" 11.5.1 | sort -V | head -n1)"
+          if [ "$oldest" != "11.5.1" ]; then
+            npm install -g npm@^11.5.1
+          fi
+      - run: npm ci
+      - run: npm run ci
+      - run: npm publish --provenance --access public

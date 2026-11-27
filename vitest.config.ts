@@ -6,6 +6,10 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.ts'],
       reporter: ['text', 'lcov'],
+      thresholds: {
+        'src/rules/**': { lines: 90, branches: 85 },
+        'src/extractors/**': { lines: 90, branches: 85 },
+      },
     },
     projects: [
       {

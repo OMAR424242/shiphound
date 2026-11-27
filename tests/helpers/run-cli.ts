@@ -8,6 +8,16 @@ import type { FakeRegistry } from './fake-registry.js';
 
 const CLI = fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
 
+const WINDOWS_ENV = [
+  'SystemRoot',
+  'WINDIR',
+  'TEMP',
+  'TMP',
+  'USERPROFILE',
+  'APPDATA',
+  'LOCALAPPDATA',
+];
+
 export interface CliResult {
   code: number;
   stdout: string;
@@ -44,7 +54,14 @@ export function runCli(
 ): Promise<CliResult> {
   // never let an e2e run reach the real npm/PyPI
   if (!opts.registry) throw new Error('runCli requires a fake registry');
+  // Windows child processes need these to start; absent (undefined) elsewhere.
+  const passthrough: NodeJS.ProcessEnv = {};
+  for (const name of WINDOWS_ENV) {
+    const value = process.env[name];
+    if (value !== undefined) passthrough[name] = value;
+  }
   const env: NodeJS.ProcessEnv = {
+    ...passthrough,
     PATH: process.env['PATH'],
     HOME: process.env['HOME'],
     NO_COLOR: '1',
