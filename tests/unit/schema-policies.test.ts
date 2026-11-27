@@ -434,3 +434,44 @@ describe('config.toml buckets', () => {
     expect(diagnostics.map((d) => d.message)).toEqual(['could not parse TOML; file skipped']);
   });
 });
+
+describe('replay scales linearly on hostile input (M1)', () => {
+  it('16k TOML buckets in under 1500 ms', () => {
+    const text = Array.from(
+      { length: 16_000 },
+      (_, i) => `[storage.buckets.b${i}]\npublic = true\n`,
+    ).join('');
+    const t0 = performance.now();
+    const { buckets } = extractTomlBuckets(toml(text));
+    expect(performance.now() - t0).toBeLessThan(1500);
+    expect(buckets).toHaveLength(16_000);
+    expect(buckets[15_999]).toMatchObject({ id: 'b15999', at: { line: 31_999 } });
+  });
+
+  it('20k policies (each re-created once) in under 1500 ms', async () => {
+    const sql =
+      NOTES +
+      Array.from(
+        { length: 20_000 },
+        (_, i) => `create policy p${i % 10_000} on notes for all to anon using (true);`,
+      ).join('\n');
+    const t0 = performance.now();
+    const s = await schemaOf(sql);
+    expect(performance.now() - t0).toBeLessThan(1500);
+    expect(s.policies).toHaveLength(10_000);
+    expect(s.policies[0]).toMatchObject({ name: 'p0', at: { line: 10_002 } });
+  });
+
+  it('20k bucket upserts in under 1500 ms', async () => {
+    const sql = Array.from(
+      { length: 20_000 },
+      (_, i) =>
+        `insert into storage.buckets (id, public) values ('b${i % 10_000}', ${i % 2 === 0});`,
+    ).join('\n');
+    const t0 = performance.now();
+    const s = await schemaOf(sql);
+    expect(performance.now() - t0).toBeLessThan(1500);
+    expect(s.buckets).toHaveLength(10_000);
+    expect(s.buckets[0]).toMatchObject({ id: 'b0', public: true, at: { line: 10_001 } });
+  });
+});

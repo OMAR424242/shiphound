@@ -1,6 +1,7 @@
 import { fingerprint } from '../core/fingerprint.js';
 import type {
   ApiRole,
+  BucketInfo,
   Finding,
   PolicyInfo,
   SchemaState,
@@ -42,6 +43,10 @@ interface ReplayContext {
   line: number;
   acl: WeakMap<TableInfo, TableAcl>;
   defaults: DefaultsEvent[];
+  /** Live policies by policyKey, in creation order; copied to state.policies after replay. */
+  policies: Map<string, PolicyInfo>;
+  /** Index into state.buckets by bucket id. */
+  bucketsById: Map<string, BucketInfo>;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -58,12 +63,19 @@ function lookup(rel: RangeVarLike, ctx: ReplayContext): TableInfo | undefined {
   return ctx.state.tables.get(keyOf(rel.schemaname ?? DEFAULT_SCHEMA, rel.relname ?? ''));
 }
 
+const policyKey = (p: Pick<PolicyInfo, 'schema' | 'table' | 'name'>): string =>
+  `${p.schema}\0${p.table}\0${p.name}`;
+
 function rekey(ctx: ReplayContext, table: TableInfo, schema: string, name: string): void {
   ctx.state.tables.delete(keyOf(table.schema, table.name));
-  for (const p of ctx.state.policies) {
-    if (p.schema !== table.schema || p.table !== table.name) continue;
-    p.schema = schema;
-    p.table = name;
+  const policies = [...ctx.policies.values()];
+  ctx.policies.clear();
+  for (const p of policies) {
+    if (p.schema === table.schema && p.table === table.name) {
+      p.schema = schema;
+      p.table = name;
+    }
+    ctx.policies.set(policyKey(p), p);
   }
   table.schema = schema;
   table.name = name;
@@ -109,10 +121,6 @@ const onAlterTableStmt: Handler = (body, ctx) => {
   }
 };
 
-const removePolicies = (ctx: ReplayContext, keep: (p: PolicyInfo) => boolean): void => {
-  ctx.state.policies = ctx.state.policies.filter(keep);
-};
-
 const onDropStmt: Handler = (body, ctx) => {
   const isPolicy = body.removeType === 'OBJECT_POLICY';
   if (body.removeType !== 'OBJECT_TABLE' && !isPolicy) return;
@@ -122,13 +130,14 @@ const onDropStmt: Handler = (body, ctx) => {
     const name = parts[parts.length - 1];
     if (!name || (isPolicy && !policy)) continue;
     const schema = parts.length >= 2 ? (parts[parts.length - 2] ?? DEFAULT_SCHEMA) : DEFAULT_SCHEMA;
-    const onTable = (p: PolicyInfo): boolean => p.schema === schema && p.table === name;
     if (isPolicy) {
-      removePolicies(ctx, (p) => !(onTable(p) && p.name === policy));
+      ctx.policies.delete(policyKey({ schema, table: name, name: policy! }));
       continue;
     }
     ctx.state.tables.delete(keyOf(schema, name));
-    removePolicies(ctx, (p) => !onTable(p));
+    for (const [key, p] of ctx.policies) {
+      if (p.schema === schema && p.table === name) ctx.policies.delete(key);
+    }
   }
 };
 
@@ -156,8 +165,9 @@ const onCreatePolicyStmt: Handler = (body, ctx) => {
   const roles = specs.some((r) => r?.roletype === 'ROLESPEC_PUBLIC')
     ? []
     : specs.map((r) => r?.rolename ?? String(r?.roletype).replace('ROLESPEC_', '').toLowerCase());
-  removePolicies(ctx, (p) => !(p.schema === schema && p.table === table && p.name === name));
-  ctx.state.policies.push({
+  const key = policyKey({ schema, table, name });
+  ctx.policies.delete(key); // a re-created policy moves to the end, as on replay
+  ctx.policies.set(key, {
     schema,
     table,
     name,
@@ -273,9 +283,13 @@ function boolLiteral(node: any): boolean | undefined {
 
 function setBucket(ctx: ReplayContext, id: string, isPublic: boolean): void {
   const at = { file: ctx.file, line: ctx.line };
-  const existing = ctx.state.buckets.find((b) => b.id === id);
+  const existing = ctx.bucketsById.get(id);
   if (existing) Object.assign(existing, { public: isPublic, at });
-  else ctx.state.buckets.push({ id, public: isPublic, at });
+  else {
+    const bucket = { id, public: isPublic, at };
+    ctx.state.buckets.push(bucket);
+    ctx.bucketsById.set(id, bucket);
+  }
 }
 
 const onInsertStmt: Handler = (body, ctx) => {
@@ -343,6 +357,8 @@ export async function extractSchema(
   const sqlFiles = files.filter((f) => f.kind === 'sql').sort(byPath);
   const acl = new WeakMap<TableInfo, TableAcl>();
   const defaults: DefaultsEvent[] = [];
+  const policies = new Map<string, PolicyInfo>();
+  const bucketsById = new Map<string, BucketInfo>();
 
   for (const file of sqlFiles) {
     let statements: PgStatement[];
@@ -361,8 +377,17 @@ export async function extractSchema(
       });
       continue;
     }
-    const ctx: ReplayContext = { state, file: file.path, line: 1, acl, defaults };
+    const ctx: ReplayContext = {
+      state,
+      file: file.path,
+      line: 1,
+      acl,
+      defaults,
+      policies,
+      bucketsById,
+    };
     for (const stmt of statements) dispatch(stmt, ctx);
   }
+  state.policies = [...policies.values()];
   return { schema: state, diagnostics };
 }

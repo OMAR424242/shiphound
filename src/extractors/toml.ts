@@ -4,14 +4,24 @@ import type { BucketInfo, Finding, ScannedFile } from '../core/types.js';
 
 const HEADER = /^\s*\[\s*storage\s*\.\s*buckets\s*\.\s*(.+?)\s*\]\s*(?:#.*)?$/;
 
-/** 1-based line of the exact `[storage.buckets.<id>]` header (bare or quoted id), else 1. */
-function headerLine(lines: string[], id: string): number {
-  const forms = new Set([id, `"${id}"`, `'${id}'`]);
-  const idx = lines.findIndex((l) => {
+/** First 0-based line of each `[storage.buckets.<key>]` header, keyed as written (bare or quoted). */
+function headerIndex(lines: string[]): Map<string, number> {
+  const index = new Map<string, number>();
+  lines.forEach((l, i) => {
     const key = HEADER.exec(l)?.[1];
-    return key !== undefined && forms.has(key);
+    if (key !== undefined && !index.has(key)) index.set(key, i);
   });
-  return idx + 1 || 1;
+  return index;
+}
+
+/** 1-based line of the exact `[storage.buckets.<id>]` header (bare or quoted id), else 1. */
+function headerLine(index: Map<string, number>, id: string): number {
+  let first: number | undefined;
+  for (const form of [id, `"${id}"`, `'${id}'`]) {
+    const i = index.get(form);
+    if (i !== undefined && (first === undefined || i < first)) first = i;
+  }
+  return first === undefined ? 1 : first + 1;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -44,13 +54,13 @@ export function extractTomlBuckets(file: ScannedFile): {
   const storage = doc.storage;
   const table = isRecord(storage) ? storage.buckets : undefined;
   if (!isRecord(table)) return { buckets: [], diagnostics: [] };
-  const lines = file.text.split(/\r?\n/);
+  const index = headerIndex(file.text.split(/\r?\n/));
   const buckets: BucketInfo[] = [];
   for (const [id, cfg] of Object.entries(table)) {
     if (!isRecord(cfg)) continue;
     const pub = cfg.public ?? false;
     if (typeof pub !== 'boolean') continue;
-    buckets.push({ id, public: pub, at: { file: file.path, line: headerLine(lines, id) } });
+    buckets.push({ id, public: pub, at: { file: file.path, line: headerLine(index, id) } });
   }
   return { buckets, diagnostics: [] };
 }
