@@ -104,7 +104,7 @@ A package whose first publish date is younger than `minPackageAgeDays` (default 
 
 Diagnostics are notes about the scan itself, not security findings. They never count toward `--fail-on`, except `rule-error` and `scan-incomplete`, which always fail the run.
 
-- **`parse-error`**: a file could not be parsed or exceeded the 1 MiB per-file size limit, or a dependency name is not valid npm/PyPI syntax. The file is skipped and the scan continues.
+- **`parse-error`**: a file could not be parsed or exceeded the 1 MiB per-file size limit, or a dependency name is not valid npm/PyPI syntax. The file is skipped and the scan continues. Binary files (a NUL byte in the first 8 KiB) are skipped silently at any size.
 - **`lookup-unverified`**: a registry lookup was inconclusive (offline, timeout, rate limit, server error). The package is listed in its own block in the report. It fails the run only with `--strict-network`.
 - **`rule-error`**: a rule crashed. The scan continues with the other rules and exits 1, so a broken rule cannot pass silently. Set `SHIPHOUND_DEBUG=1` to print the stack.
 - **`scan-incomplete`**: the repository has more than 20,000 scannable files, so some were not scanned (`file limit reached: N files not scanned`). Gitignored files are not counted. When the limit bites, SQL, env, `supabase/config.toml`, manifest and `.npmrc` files are scanned first, then source, then other text files. The run always exits 1, so a partial scan cannot pass silently; use the `ignore` config option to exclude what you do not need scanned.

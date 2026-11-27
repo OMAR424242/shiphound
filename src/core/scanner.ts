@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { lstat, readFile } from 'node:fs/promises';
+import { lstat, open, readFile } from 'node:fs/promises';
 import { basename, join, posix, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import fg from 'fast-glob';
@@ -178,6 +178,17 @@ async function buildGitignoreMatcher(root: string): Promise<(path: string) => bo
     });
 }
 
+async function looksBinary(absPath: string): Promise<boolean> {
+  const fh = await open(absPath, 'r');
+  try {
+    const head = Buffer.alloc(BINARY_SNIFF_BYTES);
+    const { bytesRead } = await fh.read(head, 0, BINARY_SNIFF_BYTES, 0);
+    return head.subarray(0, bytesRead).includes(0);
+  } finally {
+    await fh.close();
+  }
+}
+
 type Outcome = { file: ScannedFile } | { diagnostic: Finding } | undefined;
 
 export async function scanRepo(
@@ -222,6 +233,8 @@ export async function scanRepo(
     try {
       const st = await lstat(absPath);
       if (!st.isFile()) return undefined; // symlinks and specials are not followed
+      // sniff before the size cap, so binaries are skipped silently at any size
+      if (await looksBinary(absPath)) return undefined;
       if (st.size > maxBytes) {
         return {
           diagnostic: diag(
@@ -232,7 +245,6 @@ export async function scanRepo(
         };
       }
       const buf = await readFile(absPath);
-      if (buf.subarray(0, BINARY_SNIFF_BYTES).includes(0)) return undefined;
       const text = buf.toString('utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n');
       return {
         file: { path, absPath, kind: classify(path), text, tracked: isTracked(path) },

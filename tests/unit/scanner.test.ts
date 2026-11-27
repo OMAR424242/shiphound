@@ -173,6 +173,15 @@ describe('scanRepo caps and errors', () => {
     expect(diagnostics[0]?.message).toMatch(/size/i);
   });
 
+  it('skips an over-size binary silently (I4)', async () => {
+    const bin = Buffer.alloc(Math.floor(1.2 * 1024 * 1024), 0x41);
+    bin[3] = 0;
+    put('model.bin', bin);
+    const { files, diagnostics } = await scanRepo(root, config);
+    expect(files).toEqual([]);
+    expect(diagnostics).toEqual([]);
+  });
+
   it('honours a maxBytes override', async () => {
     put('a.txt', '12345');
     const { files, diagnostics } = await scanRepo(root, config, { maxBytes: 4 });
