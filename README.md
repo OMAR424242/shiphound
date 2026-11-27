@@ -6,7 +6,7 @@ shiphound reads your repository (SQL migrations, env files, `supabase/config.tom
 
 ## Why
 
-AI coding tools ship working apps fast. Two failure modes keep showing up in what they generate:
+AI coding tools ship working apps fast. Two common failure modes in what they generate:
 
 - **Open Supabase tables.** A table created without row-level security, a policy written as `using (true)`, or a service-role key pasted into client code gives anyone with your public key access to your data.
 - **Hallucinated packages.** An assistant suggests a package that does not exist. An attacker can register that name and wait for someone to install it ("slopsquatting").
@@ -37,7 +37,7 @@ npm run demo
 
 ## Demo
 
-`npm run demo` generates the `tests/fixtures/vulnerable-app` fixture in a temporary directory (the fake keys are built at run time, so the repository holds no key-shaped strings) and scans it with `--offline`. Offline means the Supabase rules run in full, while the dependency rules cannot reach npm or PyPI, so every package shows up as unverified. The demo itself exits 0 even though the scan exits 1.
+`npm run demo` generates the `tests/fixtures/vulnerable-app` fixture in a temporary directory (the fake keys are built at run time, so the repository holds no key-shaped strings) and scans it with `--offline`. Offline means the Supabase rules run in full, while the dependency rules cannot reach npm or PyPI, so every package shows up as unverified. `npm run demo` needs `git` on your PATH. The demo itself exits 0 even though the scan exits 1.
 
 Demo repository and screenshots: coming soon.
 
@@ -86,11 +86,11 @@ A real service-role credential hard-coded in any scanned text file: a JWT whose 
 
 ### supabase/service-role-in-env
 
-A service-role value in a committed `.env*` file. `.env.example`, `.env.sample` and `.env.template` are skipped. Whether a file is committed is decided with `git ls-files` when available, otherwise from `.gitignore`, so a gitignored local `.env` is not flagged.
+A service-role value in a `.env*` file that is tracked by git, or present and not gitignored. `.env.example`, `.env.sample` and `.env.template` are skipped. Whether a file counts is decided with `git ls-files` when available, otherwise from `.gitignore`, so a gitignored local `.env` is not flagged.
 
 ### supabase/service-role-in-client
 
-An identifier containing `SERVICE_ROLE` referenced in client code. A file counts as client code when it starts with a `"use client"` directive, when the identifier has a public prefix (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`, `REACT_APP_`, `NUXT_PUBLIC_`, `PUBLIC_`, `GATSBY_`), or when its path matches your `clientGlobs`. A `"use server"` directive, `import 'server-only'` or a `serverGlobs` match marks a file as server code and overrides the directive and glob signals, but not a public prefix.
+An upper-case identifier containing `SERVICE_ROLE` (camelCase such as `serviceRoleKey` is not matched) referenced in client code. A file counts as client code when it starts with a `"use client"` directive, when the identifier has a public prefix (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`, `REACT_APP_`, `NUXT_PUBLIC_`, `PUBLIC_`, `GATSBY_`), or when its path matches your `clientGlobs`. A `"use server"` directive, `import 'server-only'` or a `serverGlobs` match marks a file as server code and overrides the directive and glob signals, but not a public prefix.
 
 ### deps/not-found
 
@@ -201,11 +201,13 @@ jobs:
           sarif_file: shiphound.sarif
 ```
 
-Pinning actions by full commit SHA instead of a version tag is recommended. The tags above keep the example readable.
+No release tag exists yet. Until the first release, use `@main` or a commit SHA instead of `@v0`; `@v0` is the form to use after release. Pinning actions by full commit SHA instead of a version tag is recommended. The tags above keep the example readable.
 
 Inputs: `fail-on`, `config`, `sarif-file` (default `shiphound.sarif`, resolved against the workspace), `offline`, `strict-network`. Outputs: `sarif-file` and `findings-count`.
 
 The Action writes the SARIF file and the job summary before it fails, so the `upload-sarif` step with `if: always()` still uploads when the check blocks the merge. The job summary is a Markdown table of findings and works on every repository.
+
+On pull requests from forks the token is read-only, so `upload-sarif` cannot upload; the job summary still shows results.
 
 Code scanning results (PR annotations and the Security tab) need a public repository, or GitHub Advanced Security on a private one.
 
@@ -213,7 +215,7 @@ Code scanning results (PR annotations and the Security tab) need a public reposi
 
 **Terminal.** Findings are grouped by file with severity, line, rule id and a one-line fix. Unverified packages get their own block. Secret values are always redacted to a short prefix.
 
-**SARIF 2.1.0** (`--sarif-file`). One run; `tool.driver.rules` is generated from the rule list, and each rule's `helpUri` points at its section in this README. Levels: critical and high map to `error`, medium to `warning`, low and diagnostics to `note`. Each rule carries a numeric `security-severity` so GitHub sorts alerts correctly, and fingerprints do not depend on line numbers, so alerts do not reopen when code moves.
+**SARIF 2.1.0** (`--sarif-file`). One run; `tool.driver.rules` is generated from the rule list, and each rule's `helpUri` points at its section in this README. Levels: critical and high map to `error`, medium to `warning`, low to `note`. Diagnostics: `parse-error` maps to `warning`, `lookup-unverified` to `note`, `rule-error` to `error`. Each rule carries a numeric `security-severity` so GitHub sorts alerts correctly, and fingerprints do not depend on line numbers, so alerts do not reopen when code moves.
 
 File paths, SQL identifiers, policy names and package names come from the scanned repository, which may be hostile. They are stripped of control characters and truncated before they are printed, written or sent to the job summary.
 
