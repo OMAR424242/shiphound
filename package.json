@@ -29,7 +29,10 @@
     "schema:check": "node scripts/gen-schema.mjs --check",
     "check:dist": "node scripts/check-dist.mjs",
     "check:secrets": "node scripts/check-no-secrets.mjs",
-    "ci": "npm run lint && npm run format:check && npm run typecheck && npm run test && npm run build && npm run schema:check && npm run check:dist && npm run check:secrets"
+    "ci": "npm run lint && npm run format:check && npm run typecheck && npm run test && npm run build && npm run schema:check && npm run check:dist && npm run check:secrets && npm run docs:check",
+    "docs": "node scripts/gen-rule-docs.mjs",
+    "docs:check": "node scripts/gen-rule-docs.mjs --check",
+    "demo": "node scripts/demo.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
