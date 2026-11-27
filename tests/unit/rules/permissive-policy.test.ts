@@ -135,4 +135,20 @@ describe('supabase/permissive-policy', () => {
     expect(out).toHaveLength(1);
     expect(out[0]?.severity).toBe('low');
   });
+
+  it('policy "p.x" on t and policy x on "t.p" keep distinct fingerprints (I5)', async () => {
+    const { extractSchema } = await import('../../../src/extractors/schema.js');
+    const text = [
+      'create table public.t (id int);',
+      'create table public."t.p" (id int);',
+      'create policy "p.x" on public.t for all to anon using (true);',
+      'create policy x on public."t.p" for all to anon using (true);',
+    ].join('\n');
+    const { schema } = await extractSchema([
+      { path: 'm.sql', absPath: '/r/m.sql', kind: 'sql', text, tracked: true },
+    ]);
+    const found = await runRules([permissivePolicy], { ...modelOf(), schema }, ctx());
+    expect(found).toHaveLength(2);
+    expect(new Set(found.map((f) => f.fingerprint)).size).toBe(2);
+  });
 });

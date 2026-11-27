@@ -37,7 +37,7 @@ export const permissivePolicy: Rule = {
         message: `Policy "${p.name.replaceAll('"', '""')}" on ${ident(p.schema)}.${ident(p.table)} allows ${command} to ${roles} with an always-true ${expressions(p)} expression.`,
         file: p.at.file,
         line: p.at.line,
-        fingerprint: fingerprint(ID, p.at.file, `${p.schema}.${p.table}.${p.name}`),
+        fingerprint: fingerprint(ID, p.at.file, `${p.schema}\0${p.table}\0${p.name}`),
         hint: 'Replace true with an ownership check, e.g. using ((select auth.uid()) = user_id).',
       });
     }

@@ -157,4 +157,23 @@ describe('supabase/rls-disabled', () => {
     expect(b[0]?.line).toBe(6);
     expect(a[0]?.fingerprint).toBe(b[0]?.fingerprint);
   });
+
+  it('"a.b".c and a."b.c" keep distinct fingerprints (I5)', async () => {
+    const one = table({ schema: 'a.b', name: 'c' });
+    const two = table({ schema: 'a', name: 'b.c' });
+    const model: ProjectModel = {
+      ...modelOf(),
+      schema: {
+        tables: new Map([
+          ['one', one],
+          ['two', two],
+        ]),
+        policies: [],
+        buckets: [],
+      },
+    };
+    const found = await runRules([rlsDisabled], model, ctx({ exposedSchemas: ['a', 'a.b'] }));
+    expect(found).toHaveLength(2);
+    expect(new Set(found.map((f) => f.fingerprint)).size).toBe(2);
+  });
 });

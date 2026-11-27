@@ -88,4 +88,15 @@ describe('supabase/public-bucket', () => {
     expect(out).toHaveLength(1);
     expect(out[0]?.severity).toBe('low');
   });
+
+  it('a bucket named like the unknown-id key keeps its own fingerprint (I5)', async () => {
+    const at = { file: 'm.sql', line: 3 };
+    const found = await runRules(
+      [publicBucket],
+      modelOf(bucket({ id: '(unknown)', at }), bucket({ id: '(unknown):3', at })),
+      ctx(),
+    );
+    expect(found).toHaveLength(2);
+    expect(new Set(found.map((f) => f.fingerprint)).size).toBe(2);
+  });
 });

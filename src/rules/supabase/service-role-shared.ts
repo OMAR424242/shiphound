@@ -25,7 +25,7 @@ export function secretFindings(
       message: describe(c),
       file: c.at.file,
       line: c.at.line,
-      fingerprint: fingerprint(ruleId, c.at.file, `${kind}:${c.variable ?? ''}:${n}`),
+      fingerprint: fingerprint(ruleId, c.at.file, `${kind}\0${c.variable ?? ''}\0${n}`),
       hint,
     });
   }

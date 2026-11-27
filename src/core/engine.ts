@@ -61,7 +61,7 @@ export function compareFindings(a: Finding, b: Finding): number {
 
 function unverifiedDiagnostics(model: ProjectModel, ctx: RuleContext): Finding[] {
   const reasons = new Map<string, string>();
-  for (const u of ctx.registry.unverified()) reasons.set(`${u.ecosystem}:${u.name}`, u.reason);
+  for (const u of ctx.registry.unverified()) reasons.set(depKey(u), u.reason);
   const out: Finding[] = [];
   for (const d of model.dependencies) {
     if (isAllowed(d.name, ctx.config.allowPackages)) continue;

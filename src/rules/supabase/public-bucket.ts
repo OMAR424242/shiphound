@@ -22,7 +22,7 @@ export const publicBucket: Rule = {
           : `Storage bucket '${b.id}' is public: anyone with the URL can read its files.`,
         file: b.at.file,
         line: b.at.line,
-        fingerprint: fingerprint(ID, b.at.file, unknown ? `${UNKNOWN}:${b.at.line}` : b.id),
+        fingerprint: fingerprint(ID, b.at.file, unknown ? `${UNKNOWN}\0${b.at.line}` : b.id),
         hint: 'Make the bucket private and serve files through signed URLs or storage policies.',
       });
     }

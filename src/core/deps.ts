@@ -23,5 +23,5 @@ export function registryLabel(eco: Dependency['ecosystem']): string {
 }
 
 export function depKey(d: Pick<Dependency, 'ecosystem' | 'name'>): string {
-  return `${d.ecosystem}:${d.name}`;
+  return `${d.ecosystem}\0${d.name}`;
 }

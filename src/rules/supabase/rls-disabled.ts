@@ -44,7 +44,7 @@ export const rlsDisabled: Rule = {
         message,
         file: t.at.file,
         line: t.at.line,
-        fingerprint: fingerprint(ID, t.at.file, `${t.schema}.${t.name}`),
+        fingerprint: fingerprint(ID, t.at.file, `${t.schema}\0${t.name}`),
         hint: `alter table ${qualified} enable row level security;`,
       });
     }
