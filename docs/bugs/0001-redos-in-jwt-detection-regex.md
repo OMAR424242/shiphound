@@ -18,7 +18,7 @@ Re-measured here on the pre-fix code (`48f8ac3`, checked out in a scratch worktr
 | 256 KiB | 26.5 s | 26.2 s | 2.0 ms |
 | 1 MiB | not run (minutes) | not run | regex alone: 4.5 ms |
 
-Each 4x step in size costs about 15x in time, which is the quadratic signature. The 219 s pre-fix figure is the review's, not mine, and the review's 8 ms post-fix figure for 1 MiB is of the same order as my 4.5 ms. 
+Each 4x step in size costs about 15x in time, which is the quadratic signature. The 219 s pre-fix figure is the review's, not mine, and the review's 8 ms post-fix figure for 1 MiB is of the same order as my 4.5 ms.
 
 The other two patterns, measured on the pre-fix regexes from `48f8ac3` at 64 KiB:
 
@@ -55,7 +55,7 @@ const SERVICE_ROLE_IDENT = /\b[A-Z0-9_]*SERVICE_ROLE[A-Z0-9_]*\b/g;
 
 ## Regression test
 
-`tests/unit/secrets.test.ts`, "runs in linear time on long runs that look like key prefixes". It feeds 256 KiB each of repeated `eyJ`, repeated `sb_secret_` and repeated `SERVICE_ROLE`, plus a long space run in a `.env` value and a long blank-line run, and asserts each finishes in under 1 s. The pre-fix code needs about 26 s for the `eyJ` input and a few hundred ms or more for the `SERVICE_ROLE` input (which ends in `x`, so it exercises the lowercase-tail case). The repeated `sb_secret_` input passes on the pre-fix code too, so it guards nothing for this bug. It is kept as a general guard on that pattern. The space-run and blank-line inputs cover separate hardening in the same commit.
+`tests/unit/secrets.test.ts`, "runs in linear time on long runs that look like key prefixes". It feeds 256 KiB each of repeated `eyJ`, repeated `sb_secret_` and repeated `SERVICE_ROLE`, plus a long space run in a `.env` value and a long blank-line run, and asserts each finishes in under 1 s. The pre-fix code needs about 26 s for the `eyJ` input and about 5 s at the 256 KiB used by the test (measured by the reviewer) for the `SERVICE_ROLE` input (which ends in `x`, so it exercises the lowercase-tail case). The repeated `sb_secret_` input passes on the pre-fix code too, so it guards nothing for this bug. It is kept as a general guard on that pattern. The space-run and blank-line inputs cover separate hardening in the same commit.
 
 ## Lesson
 
