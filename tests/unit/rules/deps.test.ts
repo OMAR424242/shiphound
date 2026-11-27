@@ -83,6 +83,23 @@ describe('deps/not-found', () => {
     expect(reg.calls).toEqual([]);
   });
 
+  it('matches PyPI allowPackages entries after PEP 503 normalization (M3)', async () => {
+    const reg = scriptedRegistry({
+      'pypi:my-pkg': { status: 'not-found' },
+      'pypi:Other.Lib': { status: 'not-found' },
+      'npm:my-pkg': { status: 'not-found' },
+    });
+    const pypi = { ecosystem: 'pypi' as const, at: { file: 'requirements.txt', line: 1 } };
+    const c = ctx(reg, { allowPackages: ['My_Pkg', 'other-lib'] });
+    const out = await depsNotFound.check(
+      modelOf(dep('my-pkg', pypi), dep('Other.Lib', pypi), dep('my-pkg')),
+      c,
+    );
+    // npm names are not normalized: only the npm my-pkg is reported
+    expect(out.map((f) => f.file)).toEqual(['package.json']);
+    expect(reg.calls).toEqual(['npm:my-pkg']);
+  });
+
   it('yields nothing for found and unverified', async () => {
     const reg = scriptedRegistry({
       'npm:ok': { status: 'found', createdAt: ago(900) },
@@ -244,6 +261,12 @@ describe('runRules unverified step hardening', () => {
 });
 
 describe('isAllowed globs', () => {
+  it('normalizes PyPI names and entries (lowercase, runs of -_. to -) (M3)', () => {
+    expect(isAllowed('my-pkg', ['My_Pkg'], 'pypi')).toBe(true);
+    expect(isAllowed('My__Pkg', ['my-*'], 'pypi')).toBe(true);
+    expect(isAllowed('my-pkg', ['My_Pkg'], 'npm')).toBe(false);
+    expect(isAllowed('my-pkg', ['My_Pkg'])).toBe(false);
+  });
   it('** matches scoped names', () => {
     expect(isAllowed('@acme/x', ['@acme/**'])).toBe(true);
   });

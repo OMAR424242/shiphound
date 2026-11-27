@@ -15,7 +15,7 @@ export const depsRecentlyPublished: Rule = {
     const min = ctx.config.minPackageAgeDays;
     const created = new Map<string, Date | null>();
     for (const d of model.dependencies) {
-      if (isAllowed(d.name, ctx.config.allowPackages)) continue;
+      if (isAllowed(d.name, ctx.config.allowPackages, d.ecosystem)) continue;
       const key = depKey(d);
       let createdAt = created.get(key);
       if (createdAt === undefined) {

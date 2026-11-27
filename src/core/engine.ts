@@ -64,7 +64,7 @@ function unverifiedDiagnostics(model: ProjectModel, ctx: RuleContext): Finding[]
   for (const u of ctx.registry.unverified()) reasons.set(depKey(u), u.reason);
   const out: Finding[] = [];
   for (const d of model.dependencies) {
-    if (isAllowed(d.name, ctx.config.allowPackages)) continue;
+    if (isAllowed(d.name, ctx.config.allowPackages, d.ecosystem)) continue;
     const key = depKey(d);
     const reason = reasons.get(key);
     if (reason === undefined) continue;

@@ -163,16 +163,16 @@ Put a `shiphound.config.json` in the scanned repository. CLI flags override it. 
 }
 ```
 
-| Key                 | Default                                                                                | Meaning                                                                       |
-| ------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `failOn`            | `high`                                                                                 | Lowest severity that fails the scan.                                          |
-| `minPackageAgeDays` | `14`                                                                                   | Packages first published more recently than this are flagged.                 |
-| `exposedSchemas`    | `["public"]`                                                                           | Postgres schemas exposed through the API.                                     |
-| `ignore`            | `[]`                                                                                   | Glob patterns of paths to skip.                                               |
-| `clientGlobs`       | `[]`                                                                                   | Extra globs treated as client code.                                           |
-| `serverGlobs`       | route handlers, `pages/api`, `supabase/functions`, `*.server.*`, `server/`, middleware | Globs treated as server code.                                                 |
-| `allowPackages`     | `[]`                                                                                   | Package names or globs exempt from both dependency rules. Supports `@acme/*`. |
-| `rules`             | `{}`                                                                                   | Per-rule `enabled` and `severity` overrides, keyed by rule id.                |
+| Key                 | Default                                                                                | Meaning                                                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `failOn`            | `high`                                                                                 | Lowest severity that fails the scan.                                                                                                           |
+| `minPackageAgeDays` | `14`                                                                                   | Packages first published more recently than this are flagged.                                                                                  |
+| `exposedSchemas`    | `["public"]`                                                                           | Postgres schemas exposed through the API.                                                                                                      |
+| `ignore`            | `[]`                                                                                   | Glob patterns of paths to skip.                                                                                                                |
+| `clientGlobs`       | `[]`                                                                                   | Extra globs treated as client code.                                                                                                            |
+| `serverGlobs`       | route handlers, `pages/api`, `supabase/functions`, `*.server.*`, `server/`, middleware | Globs treated as server code.                                                                                                                  |
+| `allowPackages`     | `[]`                                                                                   | Package names or globs exempt from both dependency rules. Supports `@acme/*`. PyPI names match after normalization (`My_Pkg` allows `my-pkg`). |
+| `rules`             | `{}`                                                                                   | Per-rule `enabled` and `severity` overrides, keyed by rule id.                                                                                 |
 
 Disabled rules and severity overrides are printed in the report ("Config changes"), so a weakened config shows up in review.
 

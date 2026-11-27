@@ -13,7 +13,7 @@ export const depsNotFound: Rule = {
     const findings: Finding[] = [];
     const results = new Map<string, boolean>();
     for (const d of model.dependencies) {
-      if (isAllowed(d.name, ctx.config.allowPackages)) continue;
+      if (isAllowed(d.name, ctx.config.allowPackages, d.ecosystem)) continue;
       const key = depKey(d);
       let missing = results.get(key);
       if (missing === undefined) {
