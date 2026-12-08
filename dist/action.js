@@ -1046,16 +1046,16 @@ var require_parse = __commonJS({
         const analysis = analyzeRepeatedExtglob(body, opts);
         if ((token.type === "plus" || token.type === "star") && analysis.risky) {
           const safeOutput = analysis.safeOutput ? (token.output ? "" : ONE_CHAR) + (opts.capture ? `(${analysis.safeOutput})` : analysis.safeOutput) : void 0;
-          const open2 = tokens[token.tokensIndex];
-          open2.type = "text";
-          open2.value = literal2;
-          open2.output = safeOutput || utils.escapeRegex(literal2);
+          const open3 = tokens[token.tokensIndex];
+          open3.type = "text";
+          open3.value = literal2;
+          open3.output = safeOutput || utils.escapeRegex(literal2);
           for (let i = token.tokensIndex + 1; i < tokens.length; i++) {
             tokens[i].value = "";
             tokens[i].output = "";
             delete tokens[i].suffix;
           }
-          state.output = token.output + open2.output;
+          state.output = token.output + open3.output;
           state.backtrack = true;
           push({ type: "paren", extglob: true, value, output: "" });
           decrement("parens");
@@ -1275,15 +1275,15 @@ var require_parse = __commonJS({
         }
         if (value === "{" && opts.nobrace !== true) {
           increment("braces");
-          const open2 = {
+          const open3 = {
             type: "brace",
             value,
             output: "(",
             outputIndex: state.output.length,
             tokensIndex: state.tokens.length
           };
-          braces.push(open2);
-          push(open2);
+          braces.push(open3);
+          push(open3);
           continue;
         }
         if (value === "}") {
@@ -79529,9 +79529,9 @@ var require_is_glob = __commonJS({
           }
         }
         if (str[index] === "\\") {
-          var open2 = str[index + 1];
+          var open3 = str[index + 1];
           index += 2;
-          var close = chars[open2];
+          var close = chars[open3];
           if (close) {
             var n = str.indexOf(close, index);
             if (n !== -1) {
@@ -79557,9 +79557,9 @@ var require_is_glob = __commonJS({
           return true;
         }
         if (str[index] === "\\") {
-          var open2 = str[index + 1];
+          var open3 = str[index + 1];
           index += 2;
-          var close = chars[open2];
+          var close = chars[open3];
           if (close) {
             var n = str.indexOf(close, index);
             if (n !== -1) {
@@ -79771,8 +79771,8 @@ var require_to_regex_range = __commonJS({
       let relax = String(opts.relaxZeros);
       let shorthand = String(opts.shorthand);
       let capture = String(opts.capture);
-      let wrap = String(opts.wrap);
-      let cacheKey = min + ":" + max + "=" + relax + shorthand + capture + wrap;
+      let wrap2 = String(opts.wrap);
+      let cacheKey = min + ":" + max + "=" + relax + shorthand + capture + wrap2;
       if (toRegexRange.cache.hasOwnProperty(cacheKey)) {
         return toRegexRange.cache[cacheKey].result;
       }
@@ -80042,9 +80042,9 @@ var require_fill_range = __commonJS({
     };
     var toRegex = (start, end, options) => {
       if (Array.isArray(start)) {
-        let wrap = options.wrap === true;
+        let wrap2 = options.wrap === true;
         let prefix = options.capture ? "" : "?:";
-        return wrap ? `(${prefix}${start.join("|")})` : start.join("|");
+        return wrap2 ? `(${prefix}${start.join("|")})` : start.join("|");
       }
       return toRegexRange(start, end, options);
     };
@@ -80523,7 +80523,7 @@ var require_parse2 = __commonJS({
           continue;
         }
         if (value === CHAR_DOUBLE_QUOTE || value === CHAR_SINGLE_QUOTE || value === CHAR_BACKTICK) {
-          const open2 = value;
+          const open3 = value;
           let next;
           if (options.keepQuotes !== true) {
             value = "";
@@ -80533,7 +80533,7 @@ var require_parse2 = __commonJS({
               value += next + advance();
               continue;
             }
-            if (next === open2) {
+            if (next === open3) {
               if (options.keepQuotes === true) value += next;
               break;
             }
@@ -80576,8 +80576,8 @@ var require_parse2 = __commonJS({
         if (value === CHAR_COMMA && depth > 0) {
           if (block.ranges > 0) {
             block.ranges = 0;
-            const open2 = block.nodes.shift();
-            block.nodes = [open2, { type: "text", value: stringify2(block) }];
+            const open3 = block.nodes.shift();
+            block.nodes = [open3, { type: "text", value: stringify2(block) }];
           }
           push({ type: "comma", value });
           block.commas++;
@@ -81675,16 +81675,16 @@ var require_parse3 = __commonJS({
         const analysis = analyzeRepeatedExtglob(body, opts);
         if ((token.type === "plus" || token.type === "star") && analysis.risky) {
           const safeOutput = analysis.safeOutput ? (token.output ? "" : ONE_CHAR) + (opts.capture ? `(${analysis.safeOutput})` : analysis.safeOutput) : void 0;
-          const open2 = tokens[token.tokensIndex];
-          open2.type = "text";
-          open2.value = literal2;
-          open2.output = safeOutput || utils.escapeRegex(literal2);
+          const open3 = tokens[token.tokensIndex];
+          open3.type = "text";
+          open3.value = literal2;
+          open3.output = safeOutput || utils.escapeRegex(literal2);
           for (let i = token.tokensIndex + 1; i < tokens.length; i++) {
             tokens[i].value = "";
             tokens[i].output = "";
             delete tokens[i].suffix;
           }
-          state.output = token.output + open2.output;
+          state.output = token.output + open3.output;
           state.backtrack = true;
           push({ type: "paren", extglob: true, value, output: "" });
           decrement("parens");
@@ -81904,15 +81904,15 @@ var require_parse3 = __commonJS({
         }
         if (value === "{" && opts.nobrace !== true) {
           increment("braces");
-          const open2 = {
+          const open3 = {
             type: "brace",
             value,
             output: "(",
             outputIndex: state.output.length,
             tokensIndex: state.tokens.length
           };
-          braces.push(open2);
-          push(open2);
+          braces.push(open3);
+          push(open3);
           continue;
         }
         if (value === "}") {
@@ -86709,7 +86709,7 @@ function putProp(target, key, value) {
   else
     target[key] = value;
 }
-function mirrorShape(target, source, keys, wrap) {
+function mirrorShape(target, source, keys, wrap2) {
   const raw = sourceShape(source);
   for (const key of keys) {
     const desc = Object.getOwnPropertyDescriptor(raw, key);
@@ -86718,10 +86718,10 @@ function mirrorShape(target, source, keys, wrap) {
     if (desc.get) {
       deferProp(target, key, () => {
         const value = source._zod.def.shape[key];
-        return wrap ? wrap(value, key) : value;
+        return wrap2 ? wrap2(value, key) : value;
       });
     } else
-      putProp(target, key, wrap ? wrap(desc.value, key) : desc.value);
+      putProp(target, key, wrap2 ? wrap2(desc.value, key) : desc.value);
   }
 }
 function mirrorProps(target, source) {
@@ -105744,6 +105744,63 @@ function sanitize(value, max = 200) {
   return `${clean.slice(0, end)}\u2026`;
 }
 
+// src/reporters/terminal.ts
+var ESC = "\x1B[";
+var wrap = (on, open3, text) => on ? `${ESC}${open3}m${text}${ESC}0m` : text;
+var SEVERITY_STYLE = {
+  critical: "1;31",
+  high: "31",
+  medium: "33",
+  low: "36"
+};
+var DIM = "2";
+var BOLD = "1";
+function renderTerminal(report, opts) {
+  const { color } = opts;
+  const lines = [];
+  const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+  let notes = 0;
+  let currentFile;
+  for (const finding of report.findings) {
+    if (finding.file !== currentFile) {
+      currentFile = finding.file;
+      lines.push(wrap(color, BOLD, `File: ${sanitize(finding.file)}`));
+    }
+    const diagnostic = finding.diagnostic === true;
+    if (diagnostic) notes += 1;
+    else counts[finding.severity] += 1;
+    const label = (diagnostic ? "NOTE" : finding.severity.toUpperCase()).padEnd(8);
+    const style = diagnostic ? DIM : SEVERITY_STYLE[finding.severity];
+    lines.push(
+      `  ${finding.line}  ${wrap(color, style, label)}  ${sanitize(finding.ruleId)}  ${sanitize(finding.message, 200)}`
+    );
+    if (finding.hint !== void 0) {
+      lines.push(`      ${color ? "\u2192" : "->"} ${sanitize(finding.hint, 200)}`);
+    }
+  }
+  const total = counts.critical + counts.high + counts.medium + counts.low;
+  if (report.findings.length === 0) {
+    lines.push("No findings");
+  } else {
+    if (lines.length > 0) lines.push("");
+    let summary = `${total} findings: ${counts.critical} critical, ${counts.high} high, ${counts.medium} medium, ${counts.low} low`;
+    if (notes > 0) summary += `, ${notes} notes`;
+    lines.push(summary);
+  }
+  if (report.unverified.length > 0) {
+    lines.push("", "Unverified packages (could not be checked)");
+    for (const u of report.unverified) {
+      lines.push(`  ${u.ecosystem}  ${sanitize(u.name)}  (${u.reason})`);
+    }
+  }
+  if (report.configNotes.length > 0) {
+    lines.push("", "Config changes");
+    for (const n of report.configNotes) lines.push(`  ${sanitize(n)}`);
+  }
+  lines.push("", `Scanned ${report.filesScanned} files.`);
+  return lines.join("\n");
+}
+
 // src/reporters/summary.ts
 var MAX_ROWS = 200;
 function escapeMarkdown(text) {
@@ -105808,11 +105865,37 @@ function fingerprint(ruleId, file2, key) {
 
 // src/core/deps.ts
 var import_picomatch = __toESM(require_picomatch2(), 1);
-function isAllowed(name, allowPackages) {
-  return allowPackages.some((p) => {
-    if (p === name) return true;
+
+// src/registry/names.ts
+var NPM_PART = /^[a-z0-9-~][a-z0-9-._~]*$/;
+var PYPI_NAME = /^(?:[A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9])$/;
+function isValidNpmName(name) {
+  if (name.length < 1 || name.length > 214) return false;
+  let parts;
+  if (name.startsWith("@")) {
+    parts = name.slice(1).split("/");
+    if (parts.length !== 2) return false;
+  } else {
+    parts = [name];
+  }
+  return parts.every((p) => NPM_PART.test(p) && !p.includes(".."));
+}
+function isValidPypiName(name) {
+  return name.length <= 214 && PYPI_NAME.test(name);
+}
+function normalizePypiName(name) {
+  return name.toLowerCase().replace(/[-_.]+/g, "-");
+}
+
+// src/core/deps.ts
+function isAllowed(name, allowPackages, ecosystem = "npm") {
+  const norm = ecosystem === "pypi" ? normalizePypiName : (s) => s;
+  const target = norm(name);
+  return allowPackages.some((entry) => {
+    const p = norm(entry);
+    if (p === target) return true;
     try {
-      return import_picomatch.default.isMatch(name, p, { dot: true });
+      return import_picomatch.default.isMatch(target, p, { dot: true });
     } catch {
       return false;
     }
@@ -105822,7 +105905,7 @@ function registryLabel(eco) {
   return eco === "npm" ? "npm" : "PyPI";
 }
 function depKey(d) {
-  return `${d.ecosystem}:${d.name}`;
+  return `${d.ecosystem}\0${d.name}`;
 }
 
 // src/core/engine.ts
@@ -105872,10 +105955,10 @@ function compareFindings(a, b) {
 }
 function unverifiedDiagnostics(model, ctx) {
   const reasons = /* @__PURE__ */ new Map();
-  for (const u of ctx.registry.unverified()) reasons.set(`${u.ecosystem}:${u.name}`, u.reason);
+  for (const u of ctx.registry.unverified()) reasons.set(depKey(u), u.reason);
   const out = [];
   for (const d of model.dependencies) {
-    if (isAllowed(d.name, ctx.config.allowPackages)) continue;
+    if (isAllowed(d.name, ctx.config.allowPackages, d.ecosystem)) continue;
     const key = depKey(d);
     const reason = reasons.get(key);
     if (reason === void 0) continue;
@@ -105921,7 +106004,7 @@ function countBlocking(findings, opts) {
   const threshold = severityRank(opts.failOn);
   let n = 0;
   for (const f of findings) {
-    if (f.ruleId === "rule-error") n += 1;
+    if (f.ruleId === "rule-error" || f.ruleId === "scan-incomplete") n += 1;
     else if (f.ruleId === "lookup-unverified") {
       if (opts.strictNetwork) n += 1;
     } else if (f.diagnostic !== true && severityRank(f.severity) >= threshold) n += 1;
@@ -106697,27 +106780,6 @@ function parse3(toml, options = {}) {
 // node_modules/smol-toml/dist/stringify.js
 var HAS_WELLFORMED = !!"".isWellFormed;
 
-// src/registry/names.ts
-var NPM_PART = /^[a-z0-9-~][a-z0-9-._~]*$/;
-var PYPI_NAME = /^(?:[A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9])$/;
-function isValidNpmName(name) {
-  if (name.length < 1 || name.length > 214) return false;
-  let parts;
-  if (name.startsWith("@")) {
-    parts = name.slice(1).split("/");
-    if (parts.length !== 2) return false;
-  } else {
-    parts = [name];
-  }
-  return parts.every((p) => NPM_PART.test(p) && !p.includes(".."));
-}
-function isValidPypiName(name) {
-  return name.length <= 214 && PYPI_NAME.test(name);
-}
-function normalizePypiName(name) {
-  return name.toLowerCase().replace(/[-_.]+/g, "-");
-}
-
 // src/extractors/manifest.ts
 var isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var TOKEN = /[A-Za-z0-9._-]+/g;
@@ -106922,7 +106984,7 @@ function logicalLines(text) {
   return out;
 }
 var MAX_INCLUDE_DEPTH = 10;
-function extractRequirements(file2, byPath2, state, depth, out) {
+function extractRequirements(file2, byPath3, state, depth, out) {
   if (depth > MAX_INCLUDE_DEPTH) {
     state.cut.add(file2.path);
     return;
@@ -106936,8 +106998,8 @@ function extractRequirements(file2, byPath2, state, depth, out) {
     const inc = INCLUDE_OPT.exec(l.text);
     if (inc) {
       const target = posix.normalize(posix.join(posix.dirname(file2.path), inc[1] ?? ""));
-      const other = byPath2.get(target);
-      if (other) extractRequirements(other, byPath2, state, depth + 1, out);
+      const other = byPath3.get(target);
+      if (other) extractRequirements(other, byPath3, state, depth + 1, out);
       continue;
     }
     const req = parseRequirement(l.text);
@@ -106992,7 +107054,7 @@ function extractPyproject(file2, out) {
 function extractDependencies(files) {
   const out = new Collector();
   const npmrcs = files.filter((f) => f.kind === "npmrc");
-  const byPath2 = new Map(files.map((f) => [f.path, f]));
+  const byPath3 = new Map(files.map((f) => [f.path, f]));
   const state = { expandedAt: /* @__PURE__ */ new Map(), cut: /* @__PURE__ */ new Set() };
   for (const file2 of files) {
     if (file2.kind !== "manifest") continue;
@@ -107001,7 +107063,7 @@ function extractDependencies(files) {
       if (base === "package.json") extractPackageJson(file2, npmrcs, out);
       else if (base === "pyproject.toml") extractPyproject(file2, out);
       else if (/^requirements.*\.txt$/.test(base)) {
-        extractRequirements(file2, byPath2, state, 0, out);
+        extractRequirements(file2, byPath3, state, 0, out);
       }
     } catch {
       out.diag({
@@ -107118,12 +107180,17 @@ var keyOf = (schema, name) => `${schema}.${name}`;
 function lookup(rel, ctx) {
   return ctx.state.tables.get(keyOf(rel.schemaname ?? DEFAULT_SCHEMA, rel.relname ?? ""));
 }
+var policyKey = (p) => `${p.schema}\0${p.table}\0${p.name}`;
 function rekey(ctx, table, schema, name) {
   ctx.state.tables.delete(keyOf(table.schema, table.name));
-  for (const p of ctx.state.policies) {
-    if (p.schema !== table.schema || p.table !== table.name) continue;
-    p.schema = schema;
-    p.table = name;
+  const policies = [...ctx.policies.values()];
+  ctx.policies.clear();
+  for (const p of policies) {
+    if (p.schema === table.schema && p.table === table.name) {
+      p.schema = schema;
+      p.table = name;
+    }
+    ctx.policies.set(policyKey(p), p);
   }
   table.schema = schema;
   table.name = name;
@@ -107160,9 +107227,6 @@ var onAlterTableStmt = (body, ctx) => {
     else if (subtype === "AT_DisableRowSecurity") table.rlsEnabled = false;
   }
 };
-var removePolicies = (ctx, keep) => {
-  ctx.state.policies = ctx.state.policies.filter(keep);
-};
 var onDropStmt = (body, ctx) => {
   const isPolicy = body.removeType === "OBJECT_POLICY";
   if (body.removeType !== "OBJECT_TABLE" && !isPolicy) return;
@@ -107172,13 +107236,14 @@ var onDropStmt = (body, ctx) => {
     const name = parts[parts.length - 1];
     if (!name || isPolicy && !policy) continue;
     const schema = parts.length >= 2 ? parts[parts.length - 2] ?? DEFAULT_SCHEMA : DEFAULT_SCHEMA;
-    const onTable = (p) => p.schema === schema && p.table === name;
     if (isPolicy) {
-      removePolicies(ctx, (p) => !(onTable(p) && p.name === policy));
+      ctx.policies.delete(policyKey({ schema, table: name, name: policy }));
       continue;
     }
     ctx.state.tables.delete(keyOf(schema, name));
-    removePolicies(ctx, (p) => !onTable(p));
+    for (const [key, p] of ctx.policies) {
+      if (p.schema === schema && p.table === name) ctx.policies.delete(key);
+    }
   }
 };
 var onRenameStmt = (body, ctx) => {
@@ -107199,8 +107264,9 @@ var onCreatePolicyStmt = (body, ctx) => {
   if (!table || !name) return;
   const specs = (body.roles ?? []).map((r) => r?.RoleSpec);
   const roles = specs.some((r) => r?.roletype === "ROLESPEC_PUBLIC") ? [] : specs.map((r) => r?.rolename ?? String(r?.roletype).replace("ROLESPEC_", "").toLowerCase());
-  removePolicies(ctx, (p) => !(p.schema === schema && p.table === table && p.name === name));
-  ctx.state.policies.push({
+  const key = policyKey({ schema, table, name });
+  ctx.policies.delete(key);
+  ctx.policies.set(key, {
     schema,
     table,
     name,
@@ -107290,9 +107356,13 @@ function boolLiteral(node2) {
 }
 function setBucket(ctx, id, isPublic) {
   const at = { file: ctx.file, line: ctx.line };
-  const existing = ctx.state.buckets.find((b) => b.id === id);
+  const existing = ctx.bucketsById.get(id);
   if (existing) Object.assign(existing, { public: isPublic, at });
-  else ctx.state.buckets.push({ id, public: isPublic, at });
+  else {
+    const bucket = { id, public: isPublic, at };
+    ctx.state.buckets.push(bucket);
+    ctx.bucketsById.set(id, bucket);
+  }
 }
 var onInsertStmt = (body, ctx) => {
   if (!isBucketsTable(body.relation) || !body.cols) return;
@@ -107348,6 +107418,8 @@ async function extractSchema(files) {
   const sqlFiles = files.filter((f) => f.kind === "sql").sort(byPath);
   const acl = /* @__PURE__ */ new WeakMap();
   const defaults2 = [];
+  const policies = /* @__PURE__ */ new Map();
+  const bucketsById = /* @__PURE__ */ new Map();
   for (const file2 of sqlFiles) {
     let statements;
     try {
@@ -107365,9 +107437,18 @@ async function extractSchema(files) {
       });
       continue;
     }
-    const ctx = { state, file: file2.path, line: 1, acl, defaults: defaults2 };
+    const ctx = {
+      state,
+      file: file2.path,
+      line: 1,
+      acl,
+      defaults: defaults2,
+      policies,
+      bucketsById
+    };
     for (const stmt of statements) dispatch(stmt, ctx);
   }
+  state.policies = [...policies.values()];
   return { schema: state, diagnostics };
 }
 
@@ -107404,7 +107485,14 @@ var PUBLIC_PREFIXES = [
   "PUBLIC_",
   "GATSBY_"
 ];
-var LITERAL_KINDS = /* @__PURE__ */ new Set(["source", "text", "toml", "manifest", "sql"]);
+var LITERAL_KINDS = /* @__PURE__ */ new Set([
+  "source",
+  "text",
+  "toml",
+  "manifest",
+  "sql",
+  "npmrc"
+]);
 function matcher(globs2) {
   return globs2.length === 0 ? () => false : (0, import_picomatch2.default)(globs2, { dot: true });
 }
@@ -107510,11 +107598,12 @@ function extractSecrets(files, config2) {
   const isServerPath = matcher(config2.serverGlobs);
   const out = [];
   for (const file2 of files) {
-    if (file2.kind === "env") {
-      if (file2.tracked && !isTemplateEnv(file2.path)) out.push(...envLiterals(file2));
+    const templateEnv = file2.kind === "env" && isTemplateEnv(file2.path);
+    if (file2.kind === "env" && !templateEnv) {
+      if (file2.tracked) out.push(...envLiterals(file2));
       continue;
     }
-    if (!LITERAL_KINDS.has(file2.kind)) continue;
+    if (!templateEnv && !LITERAL_KINDS.has(file2.kind)) continue;
     const hits = [];
     for (const c of findCredentials(file2.text)) {
       hits.push({ offset: c.offset, candidate: { kind: "code-literal", redacted: c.redacted } });
@@ -107552,13 +107641,21 @@ function extractSecrets(files, config2) {
 
 // src/extractors/toml.ts
 var HEADER = /^\s*\[\s*storage\s*\.\s*buckets\s*\.\s*(.+?)\s*\]\s*(?:#.*)?$/;
-function headerLine(lines, id) {
-  const forms = /* @__PURE__ */ new Set([id, `"${id}"`, `'${id}'`]);
-  const idx = lines.findIndex((l) => {
+function headerIndex(lines) {
+  const index = /* @__PURE__ */ new Map();
+  lines.forEach((l, i) => {
     const key = HEADER.exec(l)?.[1];
-    return key !== void 0 && forms.has(key);
+    if (key !== void 0 && !index.has(key)) index.set(key, i);
   });
-  return idx + 1 || 1;
+  return index;
+}
+function headerLine(index, id) {
+  let first;
+  for (const form of [id, `"${id}"`, `'${id}'`]) {
+    const i = index.get(form);
+    if (i !== void 0 && (first === void 0 || i < first)) first = i;
+  }
+  return first === void 0 ? 1 : first + 1;
 }
 var isRecord2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 function extractTomlBuckets(file2) {
@@ -107584,13 +107681,13 @@ function extractTomlBuckets(file2) {
   const storage = doc.storage;
   const table = isRecord2(storage) ? storage.buckets : void 0;
   if (!isRecord2(table)) return { buckets: [], diagnostics: [] };
-  const lines = file2.text.split(/\r?\n/);
+  const index = headerIndex(file2.text.split(/\r?\n/));
   const buckets = [];
   for (const [id, cfg] of Object.entries(table)) {
     if (!isRecord2(cfg)) continue;
     const pub = cfg.public ?? false;
     if (typeof pub !== "boolean") continue;
-    buckets.push({ id, public: pub, at: { file: file2.path, line: headerLine(lines, id) } });
+    buckets.push({ id, public: pub, at: { file: file2.path, line: headerLine(index, id) } });
   }
   return { buckets, diagnostics: [] };
 }
@@ -107620,7 +107717,7 @@ async function buildModel(files, config2, root = "") {
 var import_fast_glob = __toESM(require_out4(), 1);
 var import_ignore = __toESM(require_ignore(), 1);
 import { execFile } from "node:child_process";
-import { lstat, readFile as readFile2 } from "node:fs/promises";
+import { lstat, open as open2, readFile as readFile2 } from "node:fs/promises";
 import { basename, join, posix as posix2, resolve as resolve2 } from "node:path";
 import { promisify } from "node:util";
 var MAX_FILES = 2e4;
@@ -107636,6 +107733,30 @@ var ALWAYS_IGNORED = [
 ];
 var SOURCE_EXT = /* @__PURE__ */ new Set(["ts", "tsx", "js", "jsx", "mjs", "cjs", "vue", "svelte", "astro"]);
 var execFileAsync = promisify(execFile);
+var GIT_SAFE_ARGS = ["-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit"];
+var GIT_ENV_DROP = /* @__PURE__ */ new Set([
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_CONFIG_PARAMETERS",
+  "GIT_CONFIG_COUNT"
+]);
+function gitEnv() {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    const key = k.toUpperCase();
+    if (GIT_ENV_DROP.has(key) || /^GIT_CONFIG_(KEY|VALUE)_\d+$/.test(key)) continue;
+    env[k] = v;
+  }
+  return env;
+}
+function git(args, cwd) {
+  return execFileAsync("git", [...GIT_SAFE_ARGS, ...args], {
+    cwd,
+    env: gitEnv(),
+    maxBuffer: 256 * 1024 * 1024
+  });
+}
 function classify(path) {
   const name = basename(path);
   if (name === ".env" || name.startsWith(".env.")) return "env";
@@ -107649,6 +107770,27 @@ function classify(path) {
   if (SOURCE_EXT.has(ext)) return "source";
   return "text";
 }
+var KIND_PRIORITY = {
+  sql: 0,
+  env: 1,
+  toml: 2,
+  manifest: 3,
+  npmrc: 4,
+  source: 5,
+  text: 6
+};
+var byPath2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+function scanIncomplete(skipped) {
+  return {
+    ruleId: "scan-incomplete",
+    severity: "high",
+    message: `file limit reached: ${skipped} files not scanned`,
+    file: ".",
+    line: 1,
+    fingerprint: fingerprint("scan-incomplete", ".", "cap"),
+    diagnostic: true
+  };
+}
 function diag(file2, message, key) {
   return {
     ruleId: "parse-error",
@@ -107660,21 +107802,27 @@ function diag(file2, message, key) {
     diagnostic: true
   };
 }
-async function gitVisiblePaths(root) {
+async function gitView(root) {
   try {
-    const inside = await execFileAsync("git", ["rev-parse", "--is-inside-work-tree"], {
-      cwd: root
-    });
+    const inside = await git(["rev-parse", "--is-inside-work-tree"], root);
     if (inside.stdout.trim() !== "true") return void 0;
-    const list = await execFileAsync(
-      "git",
-      ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-      { cwd: root, maxBuffer: 256 * 1024 * 1024 }
+    const list = await git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], root);
+    const ignored = await git(
+      ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"],
+      root
     );
-    return new Set(list.stdout.split("\0").filter((p) => p !== ""));
+    const split = (out) => new Set(out.split("\0").filter((p) => p !== ""));
+    return { visible: split(list.stdout), ignored: split(ignored.stdout) };
   } catch {
     return void 0;
   }
+}
+function isGitIgnored(ignored, path) {
+  if (ignored.has(path)) return true;
+  for (let i = path.indexOf("/"); i !== -1; i = path.indexOf("/", i + 1)) {
+    if (ignored.has(path.slice(0, i + 1))) return true;
+  }
+  return false;
 }
 async function buildGitignoreMatcher(root) {
   const gitignores = (await (0, import_fast_glob.default)("**/.gitignore", {
@@ -107699,6 +107847,16 @@ async function buildGitignoreMatcher(root) {
     return ig.ignores(path.slice(dir.length + 1));
   });
 }
+async function looksBinary(absPath) {
+  const fh = await open2(absPath, "r");
+  try {
+    const head = Buffer.alloc(BINARY_SNIFF_BYTES);
+    const { bytesRead } = await fh.read(head, 0, BINARY_SNIFF_BYTES, 0);
+    return head.subarray(0, bytesRead).includes(0);
+  } finally {
+    await fh.close();
+  }
+}
 async function scanRepo(root, config2, limits = {}) {
   const maxFiles = limits.maxFiles ?? MAX_FILES;
   const maxBytes = limits.maxBytes ?? MAX_BYTES;
@@ -107711,26 +107869,23 @@ async function scanRepo(root, config2, limits = {}) {
     followSymbolicLinks: false,
     ignore: [...ALWAYS_IGNORED, ...config2.ignore]
   });
-  found.sort();
-  let candidates = found;
-  if (found.length > maxFiles) {
-    candidates = found.slice(0, maxFiles);
-    diagnostics.push(
-      diag(
-        ".",
-        `Repository has ${found.length} files; only the first ${maxFiles} were scanned (file-count cap).`,
-        "file-cap"
-      )
-    );
+  const view = await gitView(absRoot);
+  const fallbackIgnored = view ? void 0 : await buildGitignoreMatcher(absRoot);
+  const ignoredPath = (path) => view ? isGitIgnored(view.ignored, path) : fallbackIgnored(path);
+  const isTracked = (path) => view ? view.visible.has(path) : true;
+  const eligible = found.filter((path) => !ignoredPath(path)).map((path) => ({ path, rank: KIND_PRIORITY[classify(path)] })).sort((a, b) => a.rank - b.rank || byPath2(a.path, b.path)).map((c) => c.path);
+  let candidates = eligible;
+  if (eligible.length > maxFiles) {
+    candidates = eligible.slice(0, maxFiles);
+    diagnostics.push(scanIncomplete(eligible.length - maxFiles));
   }
-  const gitVisible = await gitVisiblePaths(absRoot);
-  const isIgnored = gitVisible ? void 0 : await buildGitignoreMatcher(absRoot);
-  const isTracked = (path) => gitVisible ? gitVisible.has(path) : !isIgnored(path);
+  candidates.sort(byPath2);
   async function load2(path) {
     const absPath = join(absRoot, ...path.split("/"));
     try {
       const st = await lstat(absPath);
       if (!st.isFile()) return void 0;
+      if (await looksBinary(absPath)) return void 0;
       if (st.size > maxBytes) {
         return {
           diagnostic: diag(
@@ -107741,7 +107896,6 @@ async function scanRepo(root, config2, limits = {}) {
         };
       }
       const buf = await readFile2(absPath);
-      if (buf.subarray(0, BINARY_SNIFF_BYTES).includes(0)) return void 0;
       const text = buf.toString("utf8").replace(/^﻿/, "").replace(/\r\n/g, "\n");
       return {
         file: { path, absPath, kind: classify(path), text, tracked: isTracked(path) }
@@ -108047,12 +108201,12 @@ function createRegistryClient(opts) {
     if (last === "network" || last === "timeout") consecutiveNetworkFailures++;
     return unverified(last);
   }
-  async function resolve4(eco, name, key) {
+  async function resolve4(eco, name, cacheKey) {
     const valid = eco === "npm" ? isValidNpmName(name) : isValidPypiName(name);
     if (!valid) return unverified("network");
     let cached2;
     try {
-      cached2 = opts.cache?.get(key);
+      cached2 = opts.cache?.get(cacheKey);
     } catch {
     }
     if (cached2 && !(opts.needCreatedAt && cached2.status === "found" && cached2.createdAt === null)) {
@@ -108065,7 +108219,7 @@ function createRegistryClient(opts) {
       const result = await fetchWithRetries(eco, name);
       if (result.status !== "unverified") {
         try {
-          opts.cache?.set(key, result);
+          opts.cache?.set(cacheKey, result);
         } catch {
         }
       }
@@ -108076,10 +108230,11 @@ function createRegistryClient(opts) {
   }
   return {
     lookup(eco, name) {
-      const key = `${eco}:${eco === "pypi" ? normalizePypiName(name) : name}`;
+      const norm = eco === "pypi" ? normalizePypiName(name) : name;
+      const key = `${eco}:${norm}`;
       let p = memo2.get(key);
       if (!p) {
-        p = resolve4(eco, name, key).catch(() => unverified("network")).then((r) => {
+        p = resolve4(eco, name, `${eco}:${bases[eco]}:${norm}`).catch(() => unverified("network")).then((r) => {
           if (r.status === "unverified" && !failed.has(key)) {
             failed.set(key, { ecosystem: eco, name, reason: r.reason });
           }
@@ -108112,10 +108267,15 @@ var SECURITY_SEVERITY = {
 var PSEUDO_RULES = [
   { id: "parse-error", level: "warning", description: "File could not be parsed" },
   { id: "lookup-unverified", level: "note", description: "Registry lookup was inconclusive" },
-  { id: "rule-error", level: "error", description: "A rule crashed" }
+  { id: "rule-error", level: "error", description: "A rule crashed" },
+  {
+    id: "scan-incomplete",
+    level: "error",
+    description: "File limit reached; some files were not scanned"
+  }
 ];
 function toUri(file2) {
-  return sanitize(file2).split("/").map(encodeURIComponent).join("/");
+  return sanitize(file2, Infinity).toWellFormed().split("/").map(encodeURIComponent).join("/");
 }
 function messageText(finding) {
   const text = sanitize(finding.message);
@@ -108188,7 +108348,7 @@ var depsNotFound = {
     const findings = [];
     const results = /* @__PURE__ */ new Map();
     for (const d of model.dependencies) {
-      if (isAllowed(d.name, ctx.config.allowPackages)) continue;
+      if (isAllowed(d.name, ctx.config.allowPackages, d.ecosystem)) continue;
       const key = depKey(d);
       let missing = results.get(key);
       if (missing === void 0) {
@@ -108223,7 +108383,7 @@ var depsRecentlyPublished = {
     const min = ctx.config.minPackageAgeDays;
     const created = /* @__PURE__ */ new Map();
     for (const d of model.dependencies) {
-      if (isAllowed(d.name, ctx.config.allowPackages)) continue;
+      if (isAllowed(d.name, ctx.config.allowPackages, d.ecosystem)) continue;
       const key = depKey(d);
       let createdAt = created.get(key);
       if (createdAt === void 0) {
@@ -108279,7 +108439,7 @@ var permissivePolicy = {
         message: `Policy "${p.name.replaceAll('"', '""')}" on ${ident(p.schema)}.${ident(p.table)} allows ${command} to ${roles} with an always-true ${expressions(p)} expression.`,
         file: p.at.file,
         line: p.at.line,
-        fingerprint: fingerprint(ID3, p.at.file, `${p.schema}.${p.table}.${p.name}`),
+        fingerprint: fingerprint(ID3, p.at.file, `${p.schema}\0${p.table}\0${p.name}`),
         hint: "Replace true with an ownership check, e.g. using ((select auth.uid()) = user_id)."
       });
     }
@@ -108306,7 +108466,7 @@ var publicBucket = {
         message: unknown2 ? "A storage bucket is made public here, but its id could not be determined." : `Storage bucket '${b.id}' is public: anyone with the URL can read its files.`,
         file: b.at.file,
         line: b.at.line,
-        fingerprint: fingerprint(ID4, b.at.file, unknown2 ? `${UNKNOWN}:${b.at.line}` : b.id),
+        fingerprint: fingerprint(ID4, b.at.file, unknown2 ? `${UNKNOWN}\0${b.at.line}` : b.id),
         hint: "Make the bucket private and serve files through signed URLs or storage policies."
       });
     }
@@ -108352,7 +108512,7 @@ var rlsDisabled = {
         message,
         file: t.at.file,
         line: t.at.line,
-        fingerprint: fingerprint(ID5, t.at.file, `${t.schema}.${t.name}`),
+        fingerprint: fingerprint(ID5, t.at.file, `${t.schema}\0${t.name}`),
         hint: `alter table ${qualified} enable row level security;`
       });
     }
@@ -108375,7 +108535,7 @@ function secretFindings(ruleId, kind, model, describe5, hint) {
       message: describe5(c),
       file: c.at.file,
       line: c.at.line,
-      fingerprint: fingerprint(ruleId, c.at.file, `${kind}:${c.variable ?? ""}:${n}`),
+      fingerprint: fingerprint(ruleId, c.at.file, `${kind}\0${c.variable ?? ""}\0${n}`),
       hint
     });
   }
@@ -108422,7 +108582,7 @@ var serviceRoleInCode = {
 var ID8 = "supabase/service-role-in-env";
 var serviceRoleInEnv = {
   id: ID8,
-  title: "Service-role key committed in an env file",
+  title: "Service-role key in an env file git would commit",
   defaultSeverity: "critical",
   docs: "supabaseservice-role-in-env",
   check(model) {
@@ -108430,7 +108590,7 @@ var serviceRoleInEnv = {
       ID8,
       "env-literal",
       model,
-      (c) => `A Supabase service-role key (${c.redacted}) is committed in this env file${c.variable ? ` as ${c.variable}` : ""}.`,
+      (c) => `A Supabase service-role key (${c.redacted}) is in this env file, which is tracked or not gitignored${c.variable ? ` as ${c.variable}` : ""}.`,
       "Rotate this key in the Supabase dashboard now, then load it from a server-only environment variable."
     );
   }
@@ -108606,6 +108766,7 @@ async function runAction(env, io) {
     }
     emit(outcome.report, env, inputs.sarifFile);
     if (outcome.exitCode === 0) return 0;
+    io.stdout(renderTerminal(outcome.report, { color: false }) + "\n");
     io.stdout(
       `::error::shiphound found ${outcome.blocking} finding(s) at or above ${outcome.failOn}
 `

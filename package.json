@@ -8,7 +8,6 @@
   },
   "files": [
     "dist",
-    "skills",
     "shiphound.schema.json"
   ],
   "license": "MIT",
@@ -35,6 +34,7 @@
     "demo": "node scripts/demo.mjs"
   },
   "devDependencies": {
+    "@libpg-query/parser": "^17.6.10",
     "@types/node": "^26.6.6",
     "@types/picomatch": "^4.0.3",
     "@vitest/coverage-v8": "^5.1.0",
@@ -42,17 +42,14 @@
     "ajv-formats": "^3.0.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.14.0",
-    "prettier": "^3.10.0",
-    "typescript": "^6.0.3",
-    "typescript-eslint": "^8.72.2",
-    "vitest": "^5.1.0"
-  },
-  "dependencies": {
-    "@libpg-query/parser": "^17.6.10",
     "fast-glob": "^3.3.3",
     "ignore": "^7.0.14",
     "picomatch": "^4.0.7",
+    "prettier": "^3.10.0",
     "smol-toml": "^1.9.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^5.1.0",
     "zod": "^4.6.7"
   }
 }

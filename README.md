@@ -240,6 +240,7 @@ shiphound is a static scan, so it has blind spots. Please read these before rely
 - Grants and RLS changes inside `DO` blocks and functions (dollar-quoted bodies, including `execute '...'`) are not seen, so a table granted only that way is reported as not granted.
 - There is no live database. Grants or RLS made in the Supabase dashboard, and the project's Data API default (auto-grant or not), are invisible. The severity of `rls-disabled` reflects only what migrations show (see [ADR 0003](docs/decisions/0003-grant-aware-rls-severity.md)).
 - `ALTER POLICY` is not tracked: a policy created with `using (true)` and later tightened with `ALTER POLICY` is still reported (a false positive). Tables created with `SELECT INTO` are not tracked.
+- Storage bucket upserts: `ON CONFLICT` clauses are not interpreted.
 - Permissive-policy detection matches only a literal constant `true` (parentheses included). `true OR ...`, `1 = 1`, `auth.role() = 'authenticated'` and similar always-permissive expressions are not detected.
 - Column-level `REVOKE` is ignored, so a column grant followed by a revoke still counts as granted. This errs toward higher severity.
 - Client-side detection uses explicit signals only: the `"use client"` directive, the public env prefixes listed above, or your `clientGlobs`. A service-role reference in an unmarked client file is missed unless `clientGlobs` covers it. A `SERVICE_ROLE` mention inside a comment in a `"use client"` file is reported.
@@ -271,6 +272,8 @@ Add a rule in 3 steps:
 3. Add a `### <rule id>` section to this README, run `npm run docs` to regenerate the rule table, and add tests under `tests/unit/rules/`.
 
 `npm run ci` runs lint, formatting, type checks, tests, the build, and checks that the schema and the README rule table are up to date. A test fails if a rule has no README section.
+
+Node >= 22.18 is needed to run `npm run ci` (the scripts rely on built-in TypeScript type stripping). End users of the CLI and the Action need Node >= 22.
 
 ## License
 
