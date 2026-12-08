@@ -34,7 +34,14 @@ const PUBLIC_PREFIXES = [
   'PUBLIC_',
   'GATSBY_',
 ];
-const LITERAL_KINDS: ReadonlySet<FileKind> = new Set(['source', 'text', 'toml', 'manifest', 'sql']);
+const LITERAL_KINDS: ReadonlySet<FileKind> = new Set([
+  'source',
+  'text',
+  'toml',
+  'manifest',
+  'sql',
+  'npmrc',
+]);
 
 type Matcher = (path: string) => boolean;
 
@@ -176,11 +183,14 @@ export function extractSecrets(files: ScannedFile[], config: Config): SecretCand
   const out: SecretCandidate[] = [];
 
   for (const file of files) {
-    if (file.kind === 'env') {
-      if (file.tracked && !isTemplateEnv(file.path)) out.push(...envLiterals(file));
+    // Template env files (.env.example ...) are not env-literals, but a real key in one is
+    // still reported as a code-literal.
+    const templateEnv = file.kind === 'env' && isTemplateEnv(file.path);
+    if (file.kind === 'env' && !templateEnv) {
+      if (file.tracked) out.push(...envLiterals(file));
       continue;
     }
-    if (!LITERAL_KINDS.has(file.kind)) continue;
+    if (!templateEnv && !LITERAL_KINDS.has(file.kind)) continue;
 
     const hits: { offset: number; candidate: Omit<SecretCandidate, 'at'> }[] = [];
     for (const c of findCredentials(file.text)) {

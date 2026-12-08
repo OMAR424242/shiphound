@@ -98,6 +98,11 @@ describe('extractSecrets: code-literal', () => {
     expect(out.map((c) => c.at.line)).toEqual([2, 4, 4]);
   });
 
+  it('scans .npmrc files for literals (M4)', () => {
+    const out = run([file('.npmrc', `//x.example/:_authToken=${fakeSecretKey()}\n`, 'npmrc')]);
+    expect(out.map((c) => [c.kind, c.at.file, c.at.line])).toEqual([['code-literal', '.npmrc', 1]]);
+  });
+
   it('does not report literals in env files as code-literal', () => {
     const out = run([file('.env', `X=${fakeSecretKey()}`, 'env', false)]);
     expect(out).toEqual([]);
@@ -257,12 +262,16 @@ describe('extractSecrets: env-literal', () => {
     ]);
   });
 
-  it('ignores .env.example, .env.sample and .env.template', () => {
+  it('scans .env.example, .env.sample and .env.template as code-literals, not env-literals (M4)', () => {
     const text = `SUPABASE_SERVICE_ROLE_KEY=${fakeServiceRoleJwt()}`;
     const files = ['.env.example', 'app/.env.sample', '.env.local.template'].map((p) =>
       file(p, text, 'env'),
     );
-    expect(run(files)).toEqual([]);
+    expect(run(files).map((c) => [c.kind, c.at.file, c.at.line])).toEqual([
+      ['code-literal', '.env.example', 1],
+      ['code-literal', 'app/.env.sample', 1],
+      ['code-literal', '.env.local.template', 1],
+    ]);
   });
 
   it('ignores an untracked .env', () => {
