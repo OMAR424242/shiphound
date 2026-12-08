@@ -61,8 +61,13 @@ describe('dist/action.js', () => {
   it('exits 1 on vulnerable-app with one fixed error line, after writing summary, outputs and SARIF', async () => {
     const r = await runAction('vulnerable-app');
     expect(r.code, r.stdout).toBe(1);
-    expect(r.stdout.trimEnd().split('\n')).toHaveLength(1);
-    expect(r.stdout).toMatch(/^::error::shiphound found [1-9]\d* finding\(s\) at or above high\n$/);
+    const lines = r.stdout.trimEnd().split('\n');
+    expect(lines.filter((l) => l.startsWith('::'))).toHaveLength(1);
+    expect(lines.at(-1)).toMatch(
+      /^::error::shiphound found [1-9]\d* finding\(s\) at or above high$/,
+    );
+    expect(r.stdout).toContain('File: .env');
+    for (const secret of r.s.secrets) expect(r.stdout).not.toContain(secret);
     expect(r.summary).toContain('| Severity | Rule | Location | Message |');
     expect(r.output).toMatch(/findings-count=[1-9]/);
     expect(await readFile(r.s.sarif, 'utf8')).toContain('"version": "2.1.0"');

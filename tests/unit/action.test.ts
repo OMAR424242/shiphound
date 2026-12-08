@@ -118,7 +118,6 @@ describe('runAction', () => {
     const { out, io: aio } = io();
     expect(await runAction(env, aio)).toBe(1);
     const text = out.join('');
-    // eslint-disable-next-line no-control-regex
     expect(text).not.toMatch(/\u001b/);
     expect(text).toContain('a.sql');
     expect(text).toContain('rls-disabled');
