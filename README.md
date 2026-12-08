@@ -39,7 +39,11 @@ npm run demo
 
 `npm run demo` generates the `tests/fixtures/vulnerable-app` fixture in a temporary directory (the fake keys are built at run time, so the repository holds no key-shaped strings) and scans it with `--offline`. Offline means the Supabase rules run in full, while the dependency rules cannot reach npm or PyPI, so every package shows up as unverified. `npm run demo` needs `git` on your PATH. The demo itself exits 0 even though the scan exits 1.
 
-Demo repository and screenshots: coming soon.
+The live demo is [OMAR424242/shiphound-demo](https://github.com/OMAR424242/shiphound-demo). Its `main` branch is a small Supabase/Next.js-style app with a green check. [Pull request #1](https://github.com/OMAR424242/shiphound-demo/pull/1) plants one flaw for each rule, and shiphound blocks it. That pull request is intentionally never merged. The `fixed` branch applies the fixes from the rule docs below, and its check is green again.
+
+![The demo pull request with the shiphound check failing](docs/screenshots/pr-failing-check.png)
+
+![A shiphound code-scanning alert on the changed .env line, with the key redacted](docs/screenshots/pr-files-annotations.png)
 
 ## What it checks
 
