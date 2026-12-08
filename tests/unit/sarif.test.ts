@@ -4,7 +4,7 @@ import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
 import type { Finding, Rule, Severity } from '../../src/core/types.js';
 import { renderSarif } from '../../src/reporters/sarif.js';
-import type { ScanReport } from '../../src/reporters/terminal.js';
+import type { ScanReport } from '../../src/core/types.js';
 import { allRules } from '../../src/rules/index.js';
 
 const schema = JSON.parse(

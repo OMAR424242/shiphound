@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Finding } from '../../src/core/types.js';
 import { renderSummary } from '../../src/reporters/summary.js';
-import type { ScanReport } from '../../src/reporters/terminal.js';
+import type { ScanReport } from '../../src/core/types.js';
 
 const finding = (over: Partial<Finding> = {}): Finding => ({
   ruleId: 'supabase/rls-disabled',

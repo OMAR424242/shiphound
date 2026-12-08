@@ -6,12 +6,11 @@ import { countBlocking, exitCode } from './core/exit.js';
 import { REPO_URL, VERSION } from './core/meta.js';
 import { buildModel } from './core/model.js';
 import { scanRepo } from './core/scanner.js';
-import type { Severity } from './core/types.js';
+import type { ScanReport, Severity } from './core/types.js';
 import { createFileCache, defaultCacheDir } from './registry/cache.js';
 import { createRegistryClient } from './registry/client.js';
 import type { RegistryClient } from './registry/types.js';
 import { renderSarif } from './reporters/sarif.js';
-import type { ScanReport } from './reporters/terminal.js';
 import { allRules } from './rules/index.js';
 
 export interface ScanOptions {

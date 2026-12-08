@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Finding } from '../../src/core/types.js';
-import { renderTerminal, type ScanReport } from '../../src/reporters/terminal.js';
+import type { ScanReport } from '../../src/core/types.js';
+import { renderTerminal } from '../../src/reporters/terminal.js';
 
 function f(over: Partial<Finding>): Finding {
   return {

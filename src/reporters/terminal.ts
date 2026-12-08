@@ -1,13 +1,5 @@
 import { sanitize } from '../core/sanitize.js';
-import type { Finding, Severity } from '../core/types.js';
-import type { Ecosystem, UnverifiedReason } from '../registry/types.js';
-
-export interface ScanReport {
-  findings: Finding[];
-  unverified: Array<{ ecosystem: Ecosystem; name: string; reason: UnverifiedReason }>;
-  filesScanned: number;
-  configNotes: string[];
-}
+import type { ScanReport, Severity } from '../core/types.js';
 
 const ESC = '\u001b[';
 const wrap = (on: boolean, open: string, text: string): string =>

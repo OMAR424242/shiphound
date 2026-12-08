@@ -1,5 +1,5 @@
 import type { Config } from './config.js';
-import type { RegistryClient } from '../registry/types.js';
+import type { Ecosystem, RegistryClient, UnverifiedReason } from '../registry/types.js';
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 export interface Location {
@@ -83,4 +83,11 @@ export interface Rule {
   defaultSeverity: Severity;
   docs: string; // README anchor slug
   check(model: ProjectModel, ctx: RuleContext): Finding[] | Promise<Finding[]>;
+}
+
+export interface ScanReport {
+  findings: Finding[];
+  unverified: Array<{ ecosystem: Ecosystem; name: string; reason: UnverifiedReason }>;
+  filesScanned: number;
+  configNotes: string[];
 }

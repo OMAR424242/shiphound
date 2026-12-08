@@ -1,6 +1,5 @@
 import { sanitize } from '../core/sanitize.js';
-import type { Severity } from '../core/types.js';
-import type { ScanReport } from './terminal.js';
+import type { ScanReport, Severity } from '../core/types.js';
 
 const MAX_ROWS = 200;
 

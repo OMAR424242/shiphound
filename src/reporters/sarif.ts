@@ -1,6 +1,5 @@
 import { sanitize } from '../core/sanitize.js';
-import type { Finding, Rule, Severity } from '../core/types.js';
-import type { ScanReport } from './terminal.js';
+import type { Finding, Rule, ScanReport, Severity } from '../core/types.js';
 
 type SarifLevel = 'error' | 'warning' | 'note';
 
