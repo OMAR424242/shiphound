@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { ConfigError } from './core/config.js';
 import { sanitize } from './core/sanitize.js';
 import type { Severity } from './core/types.js';
+import { renderTerminal } from './reporters/terminal.js';
 import { renderSummary } from './reporters/summary.js';
 import {
   runScan,
@@ -110,6 +111,9 @@ export async function runAction(env: NodeJS.ProcessEnv, io: ActionIo): Promise<n
     }
     emit(outcome.report, env, inputs.sarifFile);
     if (outcome.exitCode === 0) return 0;
+    // Every report line has a fixed prefix or leading whitespace, so none can be read as a
+    // workflow command; the single ::error:: line below is the only one.
+    io.stdout(renderTerminal(outcome.report, { color: false }) + '\n');
     io.stdout(
       `::error::shiphound found ${outcome.blocking} finding(s) at or above ${outcome.failOn}\n`,
     );

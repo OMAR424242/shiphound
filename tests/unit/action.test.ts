@@ -113,6 +113,20 @@ describe('runAction', () => {
     expect(errors[0]).toMatch(/^::error::shiphound found \d+ finding\(s\) at or above high$/);
   });
 
+  it('prints the colour-free report to stdout before the single ::error:: line (M6)', async () => {
+    const env = setup({ 'a.sql': BAD_SQL });
+    const { out, io: aio } = io();
+    expect(await runAction(env, aio)).toBe(1);
+    const text = out.join('');
+    // eslint-disable-next-line no-control-regex
+    expect(text).not.toMatch(/\u001b/);
+    expect(text).toContain('a.sql');
+    expect(text).toContain('rls-disabled');
+    const lines = text.split('\n').filter((l) => l !== '');
+    expect(lines.filter((l) => l.startsWith('::'))).toHaveLength(1);
+    expect(lines[lines.length - 1]?.startsWith('::error::')).toBe(true);
+  });
+
   it('exits 0 with no ::error:: for a clean workspace', async () => {
     const env = setup({ 'README.md': '# hi\n' });
     const { out, io: aio } = io();
@@ -146,7 +160,7 @@ describe('runAction', () => {
       { stdout: (t) => void out.push(t), registry },
     );
     expect(code).toBe(1);
-    expect(out.join('')).toBe('::error::shiphound found 1 finding(s) at or above high\n');
+    expect(out.join('')).toMatch(/\n::error::shiphound found 1 finding\(s\) at or above high\n$/);
   });
 
   it('resolves the config input relative to the workspace', async () => {
