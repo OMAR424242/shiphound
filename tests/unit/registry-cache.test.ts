@@ -217,6 +217,13 @@ describe('createFileCache', () => {
 });
 
 describe('defaultCacheDir', () => {
+  it('uses the target platform path rules, not the host', () => {
+    expect(defaultCacheDir({ USERPROFILE: 'C:\\Users\\u' }, 'win32')).toBe(
+      'C:\\Users\\u\\AppData\\Local\\shiphound',
+    );
+    expect(defaultCacheDir({ HOME: '/home/u' }, 'linux')).toBe('/home/u/.cache/shiphound');
+  });
+
   it('windows uses LOCALAPPDATA', () => {
     expect(defaultCacheDir({ LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' }, 'win32')).toBe(
       'C:\\Users\\u\\AppData\\Local\\shiphound',

@@ -102,7 +102,7 @@ describe('runAction', () => {
     expect(code).toBe(1);
     expect(readFileSync(env['GITHUB_STEP_SUMMARY'] as string, 'utf8')).toContain('## shiphound');
     const outputs = readFileSync(env['GITHUB_OUTPUT'] as string, 'utf8');
-    expect(outputs).toContain(`sarif-file=${dir}/out.sarif`);
+    expect(outputs).toContain(`sarif-file=${join(dir, 'out.sarif')}`);
     expect(outputs).toMatch(/findings-count=[1-9]/);
     expect(existsSync(join(dir, 'out.sarif'))).toBe(true);
     const errors = out

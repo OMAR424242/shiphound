@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { LookupCache, LookupResult } from './types.js';
 
@@ -107,11 +107,14 @@ export function defaultCacheDir(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
 ): string {
+  // Use the target platform's path rules, not the host's, so the result is
+  // correct for `platform` even when computed on a different OS.
   if (platform === 'win32') {
-    const base = env['LOCALAPPDATA'] || join(env['USERPROFILE'] || homedir(), 'AppData', 'Local');
-    return `${base}\\shiphound`;
+    const base =
+      env['LOCALAPPDATA'] || win32.join(env['USERPROFILE'] || homedir(), 'AppData', 'Local');
+    return win32.join(base, 'shiphound');
   }
   const home = env['HOME'] || homedir();
-  if (platform === 'darwin') return join(home, 'Library', 'Caches', 'shiphound');
-  return join(env['XDG_CACHE_HOME'] || join(home, '.cache'), 'shiphound');
+  if (platform === 'darwin') return posix.join(home, 'Library', 'Caches', 'shiphound');
+  return posix.join(env['XDG_CACHE_HOME'] || posix.join(home, '.cache'), 'shiphound');
 }
