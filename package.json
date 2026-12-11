@@ -1,0 +1,55 @@
+{
+  "name": "shiphound",
+  "version": "0.1.0",
+  "description": "Static scanner for Supabase misconfigurations and fake npm/PyPI dependencies.",
+  "type": "module",
+  "bin": {
+    "shiphound": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "shiphound.schema.json"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OMAR424242/shiphound.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run --coverage",
+    "build": "node scripts/build.mjs",
+    "schema": "node scripts/gen-schema.mjs",
+    "schema:check": "node scripts/gen-schema.mjs --check",
+    "check:dist": "node scripts/check-dist.mjs",
+    "check:secrets": "node scripts/check-no-secrets.mjs",
+    "ci": "npm run lint && npm run format:check && npm run typecheck && npm run test && npm run build && npm run schema:check && npm run check:dist && npm run check:secrets && npm run docs:check",
+    "docs": "node scripts/gen-rule-docs.mjs",
+    "docs:check": "node scripts/gen-rule-docs.mjs --check",
+    "demo": "node scripts/demo.mjs"
+  },
+  "devDependencies": {
+    "@libpg-query/parser": "^17.6.10",
+    "@types/node": "^26.6.6",
+    "@types/picomatch": "^4.0.3",
+    "@vitest/coverage-v8": "^5.1.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.14.0",
+    "fast-glob": "^3.3.3",
+    "ignore": "^7.0.14",
+    "picomatch": "^4.0.7",
+    "prettier": "^3.10.0",
+    "smol-toml": "^1.9.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^5.1.0",
+    "zod": "^4.6.7"
+  }
+}

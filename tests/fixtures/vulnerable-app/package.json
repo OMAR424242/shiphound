@@ -1,0 +1,9 @@
+{
+  "name": "vulnerable-app",
+  "private": true,
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "shiphound-missing-pkg": "^1.0.0",
+    "shiphound-new-pkg": "^0.0.1"
+  }
+}

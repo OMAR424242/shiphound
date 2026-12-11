@@ -1,0 +1,62 @@
+[
+  {
+    "ruleId": "supabase/service-role-in-env",
+    "file": ".env",
+    "line": 3
+  },
+  {
+    "ruleId": "supabase/service-role-in-env",
+    "file": ".env",
+    "line": 4
+  },
+  {
+    "ruleId": "deps/not-found",
+    "file": "package.json",
+    "line": 6
+  },
+  {
+    "ruleId": "deps/recently-published",
+    "file": "package.json",
+    "line": 7
+  },
+  {
+    "ruleId": "deps/recently-published",
+    "file": "requirements.txt",
+    "line": 2
+  },
+  {
+    "ruleId": "deps/not-found",
+    "file": "requirements.txt",
+    "line": 3
+  },
+  {
+    "ruleId": "supabase/service-role-in-client",
+    "file": "src/components/AdminPanel.tsx",
+    "line": 4
+  },
+  {
+    "ruleId": "supabase/service-role-in-code",
+    "file": "src/server-key.ts",
+    "line": 2
+  },
+  {
+    "ruleId": "supabase/public-bucket",
+    "file": "supabase/config.toml",
+    "line": 3
+  },
+  {
+    "ruleId": "supabase/rls-disabled",
+    "file": "supabase/migrations/001_init.sql",
+    "line": 2
+  },
+  {
+    "ruleId": "supabase/permissive-policy",
+    "file": "supabase/migrations/001_init.sql",
+    "line": 14
+  },
+  {
+    "ruleId": "parse-error",
+    "file": "supabase/migrations/002_broken.sql",
+    "line": 1
+  }
+]

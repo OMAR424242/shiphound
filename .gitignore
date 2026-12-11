@@ -1,0 +1,7 @@
+node_modules/
+coverage/
+dist-smoke/
+.env
+*.sarif
+.superpowers/
+.shiphound-cache/
