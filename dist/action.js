@@ -106016,7 +106016,7 @@ function exitCode(findings, opts) {
 }
 
 // src/core/meta.ts
-var VERSION = true ? "0.1.0" : "0.0.0-dev";
+var VERSION = true ? "0.1.1" : "0.0.0-dev";
 var REPO_URL = "https://github.com/OMAR424242/shiphound";
 
 // src/extractors/manifest.ts

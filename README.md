@@ -19,7 +19,7 @@ shiphound checks for both before you deploy.
 npx shiphound scan .
 ```
 
-shiphound 0.1.0 is not published to npm yet, so `npx shiphound` will not work until it is. To run it from source (Node 22 or newer):
+This needs Node 22 or newer. To run it from source instead:
 
 ```sh
 git clone https://github.com/OMAR424242/shiphound
@@ -196,17 +196,17 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: OMAR424242/shiphound@v0
+      - uses: actions/checkout@v7
+      - uses: OMAR424242/shiphound@v0.1.1
         with:
           fail-on: high
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: shiphound.sarif
 ```
 
-No release tag exists yet. Until the first release, use `@main` or a commit SHA instead of `@v0`; `@v0` is the form to use after release. Pinning actions by full commit SHA instead of a version tag is recommended. The tags above keep the example readable.
+The tags keep the example readable. Pinning actions by full commit SHA is safer, because a tag can be moved.
 
 Inputs: `fail-on`, `config`, `sarif-file` (default `shiphound.sarif`, resolved against the workspace), `offline`, `strict-network`. Outputs: `sarif-file` and `findings-count`.
 
@@ -265,7 +265,17 @@ Trade-offs and one real bug, written down:
 - [ADR 0003: grant-aware severity for `rls-disabled`](docs/decisions/0003-grant-aware-rls-severity.md)
 - [Bug 0001: ReDoS in the JWT detection regex](docs/bugs/0001-redos-in-jwt-detection-regex.md), and the [bug log](docs/bugs/_log.md)
 
-A Claude skill wrapper is planned.
+## Claude skill
+
+[`skills/shiphound/SKILL.md`](skills/shiphound/SKILL.md) teaches Claude Code to run shiphound, read the report and fix the findings. To install it for all your projects:
+
+```sh
+mkdir -p ~/.claude/skills/shiphound
+curl -fsSL https://raw.githubusercontent.com/OMAR424242/shiphound/main/skills/shiphound/SKILL.md \
+  -o ~/.claude/skills/shiphound/SKILL.md
+```
+
+For one project, use `.claude/skills/shiphound/` in that repository instead. Then ask Claude to "check this project with shiphound". A recorded run is in [docs/skill-walkthrough.md](docs/skill-walkthrough.md).
 
 ## Contributing
 
