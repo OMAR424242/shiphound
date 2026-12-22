@@ -1,14 +1,13 @@
 # Publishes to npm on a version tag using npm trusted publishing (OIDC): there is no
 # NPM_TOKEN. The trusted publisher (this repository + workflow file release.yml) must be
-# configured on npmjs.com for the package first. A brand-new package may not accept
-# trusted publishing for its very first version; if so, publish that one manually with
-# 2FA, configure the trusted publisher, and use this workflow for later versions.
-# See spec section 10. Push a tag only after the explicit go-ahead.
+# configured on npmjs.com for the package first. Version 0.1.0 was published by hand,
+# because npm needs the package to exist before a trusted publisher can be added.
+# Only full version tags (v1.2.3) publish, and the tag must match package.json.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
@@ -23,6 +22,13 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
+      - name: Check that the tag matches package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json ($version)." >&2
+            exit 1
+          fi
       # Trusted publishing needs npm >= 11.5.1
       - name: Ensure npm >= 11.5.1
         run: |

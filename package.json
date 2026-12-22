@@ -1,6 +1,6 @@
 {
   "name": "shiphound",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Static scanner for Supabase misconfigurations and fake npm/PyPI dependencies.",
   "type": "module",
   "bin": {
@@ -8,6 +8,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "shiphound.schema.json"
   ],
   "license": "MIT",

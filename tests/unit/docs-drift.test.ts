@@ -5,10 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { extractRuleTable, renderRuleTable } from '../../scripts/gen-rule-docs.mjs';
 import { allRules } from '../../src/rules/index.js';
 
-const readme = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '../../README.md'),
-  'utf8',
-);
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const readme = readFileSync(join(root, 'README.md'), 'utf8');
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string };
 
 /** GitHub's heading anchor: lowercase, drop punctuation except - and _, spaces become -. */
 function githubSlug(heading: string): string {
@@ -53,5 +52,32 @@ describe('README rule docs', () => {
 
   it('has a Diagnostics heading for SARIF helpUri', () => {
     expect(headings(readme).map(githubSlug)).toContain('diagnostics');
+  });
+});
+
+describe('README release references', () => {
+  it('pins the Action example to the tag of the current package version', () => {
+    const refs = [...readme.matchAll(/OMAR424242\/shiphound@(\S+)/g)].map((m) => m[1]);
+    expect(refs).toEqual([`v${pkg.version}`]);
+  });
+
+  it('does not claim the package is unpublished', () => {
+    expect(readme).not.toMatch(/not published|No release tag exists/i);
+  });
+});
+
+describe('Claude skill', () => {
+  const skill = () => readFileSync(join(root, 'skills/shiphound/SKILL.md'), 'utf8');
+
+  it('has frontmatter with the matching name and a description within the spec limit', () => {
+    const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(skill())?.[1] ?? '';
+    expect(/^name: (.+)$/m.exec(frontmatter)?.[1]).toBe('shiphound');
+    const description = /^description: (.+)$/m.exec(frontmatter)?.[1] ?? '';
+    expect(description.length).toBeGreaterThan(0);
+    expect(description.length).toBeLessThanOrEqual(1024);
+  });
+
+  it.each(allRules.map((r) => r.id))('explains how to fix %s', (id) => {
+    expect(skill()).toContain(`\`${id}\``);
   });
 });
