@@ -117,7 +117,7 @@ A service-role value in a `.env*` file that is tracked by git, or present and no
 
 ### supabase/service-role-in-client
 
-An upper-case identifier containing `SERVICE_ROLE` (camelCase such as `serviceRoleKey` is not matched) referenced in client code. A file counts as client code when it starts with a `"use client"` directive, when the identifier has a public prefix (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`, `REACT_APP_`, `NUXT_PUBLIC_`, `PUBLIC_`, `GATSBY_`), or when its path matches your `clientGlobs`. A `"use server"` directive, `import 'server-only'` or a `serverGlobs` match marks a file as server code and overrides the directive and glob signals, but not a public prefix.
+An upper-case identifier containing `SERVICE_ROLE` (camelCase such as `serviceRoleKey` is not matched) referenced in client code. A file counts as client code when it starts with a `"use client"` directive, when the identifier has a public prefix (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`, `REACT_APP_`, `NUXT_PUBLIC_`, `PUBLIC_`, `GATSBY_`), or when its path matches your `clientGlobs`. A `"use server"` directive, `import 'server-only'` or a `serverGlobs` match marks a file as server code and overrides the directive and glob signals, but not a public prefix. Test files, and names that are only a property's text (`label: 'SUPABASE_SERVICE_ROLE_KEY'`), are not reported.
 
 ### deps/not-found
 
@@ -257,20 +257,24 @@ File paths, SQL identifiers, policy names and package names come from the scanne
 
 ## Accuracy
 
-In December 2026, shiphound was run on 29 public Supabase projects (9,062 files), and every critical and high finding was checked by hand against the project's SQL. Those are the findings that fail a build by default.
+In December 2026, shiphound was run on public Supabase projects, and every critical and high finding was checked by hand against the project's code. Those are the findings that fail a build by default.
 
-| Version | Critical and high findings | False alarms |
-| ------- | -------------------------- | ------------ |
-| 0.1.1   | 116                        | 39 (34%)     |
-| 0.2.0   | 90                         | 4 (4%)       |
+| Projects                                   | Version                      | Critical and high findings | False alarms |
+| ------------------------------------------ | ---------------------------- | -------------------------- | ------------ |
+| **33 it had never seen** (16,317 files)    | 0.2.0 before the fixes below | 68                         | **16 (24%)** |
+| 29 used to improve the rules (9,062 files) | 0.1.1                        | 116                        | 39 (34%)     |
+| 29 used to improve the rules (9,062 files) | 0.2.0                        | 90                         | 4 (4%)       |
 
-The 0.2.0 row includes the new rules, which added 9 of the 90. The 4 false alarms are three keys in a local setup guide, which the guide describes as public development keys, and one table created by a one-off script. Another 6 findings describe the code correctly but look intentional, such as a waitlist that anyone may join.
+**The first row is the one to trust.** The rules were frozen before that scan. The 4% comes from the projects whose false alarms 0.2.0 was written to fix, so it is flattering.
+
+The 16 false alarms were tables in a SQLite database (5), old migrations in a subfolder that the Supabase CLI never applies (5), tables whose name was also used by a view (2), service-role names in a label and in a test (2), a placeholder key in a test (1), and a view locked down in the migrations but not in a separate `schema.sql` (1). All but the last were then fixed, which leaves 1 in 53 on the same projects. That is no longer an unseen result, so it is not in the table.
 
 How to read these numbers:
 
-- **They are probably flattering.** The false alarms found in this set are what 0.2.0 fixed, so it was tuned on the same projects it is measured on. Expect more on code it has not seen.
-- Two projects account for 60 of the 90 findings. 18 of the 29 projects had none.
+- "False alarm" means the finding is wrong about the code. Another 27 of the 68 are right about the code but look intentional or harmless, such as a contact form anyone may submit, a cleanup job that only deletes expired rows, or an internal tool where every signed-in user is trusted. The other 25 looked worth fixing.
+- Findings cluster: three projects account for 31 of the 68, and 11 of the 33 had none.
 - They say nothing about what shiphound misses, and medium and low findings were not all checked.
+- The checking was done as part of this project, not by an outside reviewer.
 - Only the code was read. No live project was tested, so a finding means the migrations describe a hole, not that a running site has one.
 
 The projects came from a GitHub search for the `supabase` topic with at least 50 stars, not archived and under 60 MB, keeping those with SQL in `supabase/migrations` and skipping client libraries. They are not named here, because some of the findings may be real.
@@ -285,7 +289,8 @@ shiphound is a static scan, so it has blind spots. Please read these before rely
 
 - Migration files are replayed in code-unit (byte-wise) path order. This matches Supabase's own fixed-width timestamp names (`20240101120000_x.sql`). Unpadded numeric prefixes such as `2_a.sql` and `10_a.sql` replay as `10_a.sql` first, so a schema built from them can be misread.
 - Grants and RLS changes inside `DO` blocks and functions (dollar-quoted bodies, including `execute '...'`) are not seen, so a table granted only that way is reported as not granted. The exception is an event trigger that enables RLS on every new table, which is recognized.
-- SQL files under `test`, `tests`, `__tests__`, `fixtures` and `__fixtures__` folders are not replayed, and neither is SQL inside a transaction that ends in `ROLLBACK`. One-off scripts elsewhere in the repository are treated as migrations; use `ignore` for them.
+- SQL files under `test`, `tests`, `__tests__`, `fixtures` and `__fixtures__` folders are not replayed, and neither is SQL inside a transaction that ends in `ROLLBACK`. Subfolders of `supabase/migrations` are skipped because the Supabase CLI does not apply them, and so is any folder outside `supabase/` where a file name or file mentions SQLite. One-off scripts elsewhere in the repository are treated as migrations; use `ignore` for them.
+- When a repository has both migrations and a separate `schema.sql`, both are replayed in path order. If only one of them locks something down, the result can be wrong; `ignore` the one you do not deploy.
 - There is no live database. Grants or RLS made in the Supabase dashboard, and the project's Data API default (auto-grant or not), are invisible. The severity of `rls-disabled` reflects only what migrations show (see [ADR 0003](docs/decisions/0003-grant-aware-rls-severity.md)).
 - Tables created with `SELECT INTO` are not tracked.
 - Storage bucket upserts: `ON CONFLICT` clauses are not interpreted.

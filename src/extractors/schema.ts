@@ -22,6 +22,7 @@ import {
 } from './ast.js';
 import type { RangeVarLike } from './ast.js';
 import { FunctionCatalog } from './functions.js';
+import { deployedSql } from './paths.js';
 import { describeExpression } from './policy-expr.js';
 import { parseSql, SqlParseError } from './pg.js';
 import type { PgStatement } from './pg.js';
@@ -126,6 +127,7 @@ function registerTable(
   const schema = rel.schemaname ?? DEFAULT_SCHEMA;
   const key = keyOf(schema, rel.relname);
   if (ctx.state.tables.has(key)) return;
+  ctx.views.delete(key); // one namespace: the later definition is the one that exists
   ctx.state.tables.set(key, {
     schema,
     name: rel.relname,
@@ -583,9 +585,6 @@ function withoutRolledBack(statements: PgStatement[]): PgStatement[] {
   return [...kept, ...open];
 }
 
-/** Directories whose SQL sets up tests; it never describes the deployed schema. */
-const TEST_DIR = /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)\//;
-
 export async function extractSchema(
   files: ScannedFile[],
 ): Promise<{ schema: SchemaState; diagnostics: Finding[] }> {
@@ -597,7 +596,7 @@ export async function extractSchema(
     functions: [],
   };
   const diagnostics: Finding[] = [];
-  const sqlFiles = files.filter((f) => f.kind === 'sql' && !TEST_DIR.test(f.path)).sort(byPath);
+  const sqlFiles = deployedSql(files).sort(byPath);
   const acl = new WeakMap<Relation, TableAcl>();
   const defaults: DefaultsEvent[] = [];
   const policies = new Map<string, PolicyInfo>();

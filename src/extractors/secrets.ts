@@ -3,16 +3,26 @@ import picomatch from 'picomatch';
 import type { Config } from '../core/config.js';
 import { redact } from '../core/redact.js';
 import type { FileKind, ScannedFile, SecretCandidate } from '../core/types.js';
+import { isTestPath } from './paths.js';
 
 // Regex sources below are detection patterns, not key material.
 // The lookbehinds allow at most one match start per run of key characters, which
 // keeps matching linear on long runs such as repeated `eyJ` (no quadratic backtracking).
 const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
-const SECRET_KEY = /(?<![A-Za-z0-9_-])sb_secret_[A-Za-z0-9_-]{10,}/g;
+// Real keys have 31 characters after the prefix; a much shorter value is a placeholder.
+const SECRET_KEY = /(?<![A-Za-z0-9_-])sb_secret_[A-Za-z0-9_-]{20,}/g;
 // Equivalent to /\b[A-Z0-9_]*SERVICE_ROLE[A-Z0-9_]*\b/g, done as a scan over whole words
 // because that regex backtracks quadratically on a long upper-case word with a lower-case tail.
 const WORD = /\w+/g;
 const UPPER_IDENT = /^[A-Z0-9_]+$/;
+/** The text just before a name that is itself a property's string value: `label: '`. */
+const STRING_VALUE_START = /:[ \t]*(['"])$/;
+
+/** True for `label: 'NAME'`, which shows the name instead of reading the variable. */
+function isLabel(text: string, offset: number, ident: string): boolean {
+  const quote = STRING_VALUE_START.exec(text.slice(Math.max(0, offset - 20), offset))?.[1];
+  return quote !== undefined && text.charAt(offset + ident.length) === quote;
+}
 
 function* serviceRoleIdentifiers(text: string): Generator<{ ident: string; offset: number }> {
   if (!text.includes('SERVICE_ROLE')) return;
@@ -223,7 +233,7 @@ export function extractSecrets(files: ScannedFile[], config: Config): SecretCand
       hits.push({ offset, candidate: { kind: 'code-literal', ...credential } });
     }
 
-    if (file.kind === 'source') {
+    if (file.kind === 'source' && !isTestPath(file.path)) {
       let clientFile: boolean | undefined;
       const isClientFile = (): boolean => {
         if (clientFile === undefined) {
@@ -236,7 +246,7 @@ export function extractSecrets(files: ScannedFile[], config: Config): SecretCand
       };
       const seen = new Set<string>();
       for (const { ident, offset } of serviceRoleIdentifiers(file.text)) {
-        if (seen.has(ident)) continue;
+        if (seen.has(ident) || isLabel(file.text, offset, ident)) continue;
         seen.add(ident);
         if (hasPublicPrefix(ident) || isClientFile()) {
           hits.push({

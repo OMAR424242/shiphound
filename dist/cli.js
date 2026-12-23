@@ -107691,6 +107691,23 @@ var FunctionCatalog = class {
   }
 };
 
+// src/extractors/paths.ts
+var TEST_DIR = /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)\//;
+var TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+var SUPABASE_DIR = /(?:^|\/)supabase\//;
+var NESTED_MIGRATION = /(?:^|\/)supabase\/migrations\/[^/]+\//;
+var isTestPath = (path) => TEST_DIR.test(path) || TEST_FILE.test(path);
+var folderOf = (path) => path.slice(0, path.lastIndexOf("/") + 1);
+function deployedSql(files) {
+  const sql = files.filter((f) => f.kind === "sql" && !TEST_DIR.test(f.path));
+  const sqliteFolders = new Set(
+    sql.filter(
+      (f) => !SUPABASE_DIR.test(f.path) && (/sqlite/i.test(f.path) || /sqlite/i.test(f.text))
+    ).map((f) => folderOf(f.path))
+  );
+  return sql.filter((f) => !NESTED_MIGRATION.test(f.path) && !sqliteFolders.has(folderOf(f.path)));
+}
+
 // src/extractors/policy-expr.ts
 var isConstTrue = (expr) => expr?.A_Const?.boolval?.boolval === true;
 function unwrap(expr) {
@@ -107843,6 +107860,7 @@ function registerTable(rel, ctx) {
   const schema = rel.schemaname ?? DEFAULT_SCHEMA;
   const key = keyOf(schema, rel.relname);
   if (ctx.state.tables.has(key)) return;
+  ctx.views.delete(key);
   ctx.state.tables.set(key, {
     schema,
     name: rel.relname,
@@ -108223,7 +108241,6 @@ function withoutRolledBack(statements) {
   }
   return [...kept, ...open3];
 }
-var TEST_DIR = /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)\//;
 async function extractSchema(files) {
   const state = {
     tables: /* @__PURE__ */ new Map(),
@@ -108233,7 +108250,7 @@ async function extractSchema(files) {
     functions: []
   };
   const diagnostics = [];
-  const sqlFiles = files.filter((f) => f.kind === "sql" && !TEST_DIR.test(f.path)).sort(byPath);
+  const sqlFiles = deployedSql(files).sort(byPath);
   const acl = /* @__PURE__ */ new WeakMap();
   const defaults2 = [];
   const policies = /* @__PURE__ */ new Map();
@@ -108295,9 +108312,14 @@ function redact(value) {
 
 // src/extractors/secrets.ts
 var JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
-var SECRET_KEY = /(?<![A-Za-z0-9_-])sb_secret_[A-Za-z0-9_-]{10,}/g;
+var SECRET_KEY = /(?<![A-Za-z0-9_-])sb_secret_[A-Za-z0-9_-]{20,}/g;
 var WORD = /\w+/g;
 var UPPER_IDENT = /^[A-Z0-9_]+$/;
+var STRING_VALUE_START = /:[ \t]*(['"])$/;
+function isLabel(text, offset, ident2) {
+  const quote = STRING_VALUE_START.exec(text.slice(Math.max(0, offset - 20), offset))?.[1];
+  return quote !== void 0 && text.charAt(offset + ident2.length) === quote;
+}
 function* serviceRoleIdentifiers(text) {
   if (!text.includes("SERVICE_ROLE")) return;
   for (const m of text.matchAll(WORD)) {
@@ -108455,7 +108477,7 @@ function extractSecrets(files, config2) {
     for (const { offset, ...credential } of findCredentials(file2.text)) {
       hits.push({ offset, candidate: { kind: "code-literal", ...credential } });
     }
-    if (file2.kind === "source") {
+    if (file2.kind === "source" && !isTestPath(file2.path)) {
       let clientFile;
       const isClientFile = () => {
         if (clientFile === void 0) {
@@ -108467,7 +108489,7 @@ function extractSecrets(files, config2) {
       };
       const seen = /* @__PURE__ */ new Set();
       for (const { ident: ident2, offset } of serviceRoleIdentifiers(file2.text)) {
-        if (seen.has(ident2)) continue;
+        if (seen.has(ident2) || isLabel(file2.text, offset, ident2)) continue;
         seen.add(ident2);
         if (hasPublicPrefix(ident2) || isClientFile()) {
           hits.push({
