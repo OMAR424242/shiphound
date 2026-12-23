@@ -14,7 +14,11 @@ import { serviceRoleInClient } from '../../../src/rules/supabase/service-role-in
 import { serviceRoleInCode } from '../../../src/rules/supabase/service-role-in-code.js';
 import { serviceRoleInEnv } from '../../../src/rules/supabase/service-role-in-env.js';
 import { testConfig } from '../../helpers/config.js';
-import { fakeServiceRoleJwt, fakeSecretKey } from '../../helpers/fake-keys.js';
+import {
+  fakeSecretKey,
+  fakeServiceRoleJwt,
+  localDemoServiceRoleJwt,
+} from '../../helpers/fake-keys.js';
 import { stubRegistry } from '../../helpers/stub-registry.js';
 
 const REDACTED = 'eyJhbG…[redacted]';
@@ -22,7 +26,7 @@ const REDACTED = 'eyJhbG…[redacted]';
 function modelOf(...secrets: SecretCandidate[]): ProjectModel {
   return {
     root: '/x',
-    schema: { tables: new Map(), policies: [], buckets: [] },
+    schema: { tables: new Map(), policies: [], buckets: [], views: [], functions: [] },
     secrets,
     dependencies: [],
   };
@@ -183,5 +187,34 @@ describe('supabase service-role rules', () => {
     const json = JSON.stringify(findings);
     expect(json).not.toContain(jwt);
     expect(json).not.toContain(sk);
+  });
+});
+
+describe('the public local demo key', () => {
+  const scan = (name: string, text: string, kind: ScannedFile['kind']) =>
+    extractSecrets(
+      [{ path: name, absPath: `/r/${name}`, kind, text, tracked: true }],
+      testConfig(),
+    );
+
+  it('is low severity in code, with advice that does not say to rotate it', async () => {
+    const secrets = scan('e2e/env.ts', `const k = '${localDemoServiceRoleJwt()}';`, 'source');
+    const [f] = await run(serviceRoleInCode, modelOf(...secrets));
+    expect(f).toMatchObject({ severity: 'low', line: 1 });
+    expect(f?.message).toContain('every local Supabase install');
+    expect(f?.hint).not.toMatch(/rotate/i);
+  });
+
+  it('is low severity in an env file', async () => {
+    const secrets = scan('.env', `SERVICE_KEY=${localDemoServiceRoleJwt()}\n`, 'env');
+    const [f] = await run(serviceRoleInEnv, modelOf(...secrets));
+    expect(f?.severity).toBe('low');
+  });
+
+  it('is not trusted by its issuer alone: a different signature stays critical', async () => {
+    const forged = localDemoServiceRoleJwt().slice(0, -4) + 'AAAA';
+    const secrets = scan('a.ts', `const k = '${forged}';`, 'source');
+    const [f] = await run(serviceRoleInCode, modelOf(...secrets));
+    expect(f?.severity).toBe('critical');
   });
 });

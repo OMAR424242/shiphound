@@ -14,3 +14,10 @@ alter table public.todo_snapshot enable row level security;
 
 -- A restrictive policy can only narrow access, so using (true) is harmless.
 create policy "always allow check" on public.todos as restrictive for all to anon using (true);
+
+-- Safe versions of the view, function and role checks.
+create view public.my_todos with (security_invoker = true) as select id, title from public.todos;
+create policy "admins delete" on public.todos for delete to authenticated
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+create function public.clear_todos() returns void language sql security definer set search_path = ''
+  as $$ delete from public.todos where user_id = auth.uid() $$;

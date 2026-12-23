@@ -55,6 +55,21 @@
     "line": 14
   },
   {
+    "ruleId": "supabase/user-metadata-policy",
+    "file": "supabase/migrations/001_init.sql",
+    "line": 17
+  },
+  {
+    "ruleId": "supabase/view-bypasses-rls",
+    "file": "supabase/migrations/001_init.sql",
+    "line": 21
+  },
+  {
+    "ruleId": "supabase/security-definer-function",
+    "file": "supabase/migrations/001_init.sql",
+    "line": 24
+  },
+  {
     "ruleId": "parse-error",
     "file": "supabase/migrations/002_broken.sql",
     "line": 1

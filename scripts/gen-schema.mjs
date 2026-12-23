@@ -1,19 +1,13 @@
 // Writes shiphound.schema.json from the zod schema in src/core/config.ts.
-// `--check` exits 1 if the committed file differs. Node >= 22.18 strips types natively,
-// so the TS source is imported directly (no tsx/esbuild step needed).
+// `--check` exits 1 if the committed file differs.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { supportsTypeStripping } from './node-support.mjs';
-
-if (!supportsTypeStripping(process.versions.node)) {
-  console.error('gen-schema requires Node >=22.18 (native TypeScript type stripping)');
-  process.exit(2);
-}
+import { fileURLToPath } from 'node:url';
+import { loadTs } from './load-ts.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const target = join(root, 'shiphound.schema.json');
-const { configJsonSchema } = await import(pathToFileURL(join(root, 'src/core/config.ts')).href);
+const { configJsonSchema } = await loadTs(root, 'src/core/config.ts');
 const generated = JSON.stringify(configJsonSchema(), null, 2) + '\n';
 
 if (process.argv.includes('--check')) {

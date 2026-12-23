@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { z } from 'zod';
+import { allRules } from '../rules/index.js';
 import type { Severity } from './types.js';
 
 export interface Config {
@@ -20,6 +21,8 @@ export class ConfigError extends Error {
 }
 
 export const CONFIG_FILE_NAME = 'shiphound.config.json';
+
+const ruleIds: readonly string[] = allRules.map((r) => r.id);
 
 const severity = z.enum(['critical', 'high', 'medium', 'low']);
 const globs = z.array(z.string());
@@ -43,8 +46,8 @@ export const configFileSchema = z.strictObject({
     .optional()
     .describe('Package names or globs exempt from package checks.'),
   rules: z
-    .record(
-      z.string(),
+    .partialRecord(
+      z.enum(ruleIds),
       z.strictObject({
         enabled: z.boolean().optional(),
         severity: severity.optional(),
@@ -84,11 +87,39 @@ function defaults(): Config {
   };
 }
 
+/** Levenshtein distance; inputs are short ids, so the full table is fine. */
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const substitution = prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1);
+      row.push(Math.min(prev[j]! + 1, row[j - 1]! + 1, substitution));
+    }
+    prev = row;
+  }
+  return prev[b.length]!;
+}
+
+const MAX_TYPO_DISTANCE = 3;
+const MAX_ID_LENGTH = 100; // the config is untrusted: never compare or echo a huge key
+
+function unknownRule(key: string): string {
+  const id = key.length > MAX_ID_LENGTH ? `${key.slice(0, MAX_ID_LENGTH)}...` : key;
+  const [closest] = ruleIds
+    .map((known) => ({ known, distance: editDistance(id, known) }))
+    .sort((a, b) => a.distance - b.distance);
+  return closest && closest.distance <= MAX_TYPO_DISTANCE
+    ? `unknown rule "${id}" (did you mean "${closest.known}"?)`
+    : `unknown rule "${id}" (valid rules: ${ruleIds.join(', ')})`;
+}
+
 function formatIssues(error: z.ZodError): string {
   return error.issues
     .map((issue) => {
       const base = issue.path.map(String).join('.');
       if (issue.code === 'unrecognized_keys') {
+        if (base === 'rules') return issue.keys.map(unknownRule).join('; ');
         return issue.keys.map((k) => `unknown key "${base ? `${base}.${k}` : k}"`).join(', ');
       }
       return `${base || '(root)'}: ${issue.message}`;

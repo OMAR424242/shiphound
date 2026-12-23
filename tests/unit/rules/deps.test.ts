@@ -24,7 +24,7 @@ function dep(name: string, over: Partial<Dependency> = {}): Dependency {
 function modelOf(...dependencies: Dependency[]): ProjectModel {
   return {
     root: '/x',
-    schema: { tables: new Map(), policies: [], buckets: [] },
+    schema: { tables: new Map(), policies: [], buckets: [], views: [], functions: [] },
     secrets: [],
     dependencies,
   };

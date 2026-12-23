@@ -1,11 +1,9 @@
 // Writes the rule table in README.md (between the rules:start and rules:end markers) from
-// allRules. `--check` exits 1 if the committed table differs. The rules use NodeNext-style
-// `.js` imports that Node's type stripping cannot resolve to `.ts`, so esbuild bundles
-// src/rules/index.ts to a throwaway file first.
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { build } from 'esbuild';
+// allRules. `--check` exits 1 if the committed table differs.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadTs } from './load-ts.mjs';
 
 export const START = '<!-- rules:start -->';
 export const END = '<!-- rules:end -->';
@@ -41,28 +39,10 @@ export function spliceRuleTable(readme, table) {
   return `${readme.slice(0, a + START.length)}\n\n${table}\n\n${readme.slice(b)}`;
 }
 
-async function loadRules(root) {
-  const out = join(root, 'node_modules', `.shiphound-rules-${process.pid}.mjs`);
-  try {
-    await build({
-      entryPoints: [join(root, 'src/rules/index.ts')],
-      outfile: out,
-      bundle: true,
-      packages: 'external',
-      format: 'esm',
-      platform: 'node',
-      logLevel: 'silent',
-    });
-    return (await import(pathToFileURL(out).href)).allRules;
-  } finally {
-    rmSync(out, { force: true });
-  }
-}
-
 async function main() {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const target = join(root, 'README.md');
-  const allRules = await loadRules(root);
+  const { allRules } = await loadTs(root, 'src/rules/index.ts');
   const current = readFileSync(target, 'utf8');
   const next = spliceRuleTable(current, renderRuleTable(allRules));
 
