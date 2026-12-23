@@ -12,7 +12,7 @@ function bucket(over: Partial<BucketInfo> = {}): BucketInfo {
 function modelOf(...buckets: BucketInfo[]): ProjectModel {
   return {
     root: '/x',
-    schema: { tables: new Map(), policies: [], buckets },
+    schema: { tables: new Map(), policies: [], buckets, views: [], functions: [] },
     secrets: [],
     dependencies: [],
   };

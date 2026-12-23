@@ -80161,7 +80161,7 @@ var require_compile = __commonJS({
     var fill = require_fill_range();
     var utils = require_utils2();
     var compile2 = (ast, options = {}) => {
-      const walk = (node2, parent = {}) => {
+      const walk2 = (node2, parent = {}) => {
         const invalidBlock = utils.isInvalidBrace(parent);
         const invalidNode = node2.invalid === true && options.escapeInvalid === true;
         const invalid = invalidBlock === true || invalidNode === true;
@@ -80195,12 +80195,12 @@ var require_compile = __commonJS({
         }
         if (node2.nodes) {
           for (const child of node2.nodes) {
-            output2 += walk(child, node2);
+            output2 += walk2(child, node2);
           }
         }
         return output2;
       };
-      return walk(ast);
+      return walk2(ast);
     };
     module.exports = compile2;
   }
@@ -80237,7 +80237,7 @@ var require_expand = __commonJS({
     };
     var expand = (ast, options = {}) => {
       const rangeLimit = options.rangeLimit === void 0 ? 1e3 : options.rangeLimit;
-      const walk = (node2, parent = {}) => {
+      const walk2 = (node2, parent = {}) => {
         node2.queue = [];
         let p = parent;
         let q = parent.queue;
@@ -80289,12 +80289,12 @@ var require_expand = __commonJS({
             continue;
           }
           if (child.nodes) {
-            walk(child, node2);
+            walk2(child, node2);
           }
         }
         return queue;
       };
-      return utils.flatten(walk(ast));
+      return utils.flatten(walk2(ast));
     };
     module.exports = expand;
   }
@@ -83156,8 +83156,8 @@ var require_settings = __commonJS({
         this.markSymbolicLink = this._getValue(this._options.markSymbolicLink, false);
         this.throwErrorOnBrokenSymbolicLink = this._getValue(this._options.throwErrorOnBrokenSymbolicLink, true);
       }
-      _getValue(option, value) {
-        return option !== null && option !== void 0 ? option : value;
+      _getValue(option2, value) {
+        return option2 !== null && option2 !== void 0 ? option2 : value;
       }
     };
     exports.default = Settings;
@@ -83544,8 +83544,8 @@ var require_settings2 = __commonJS({
           throwErrorOnBrokenSymbolicLink: this.throwErrorOnBrokenSymbolicLink
         });
       }
-      _getValue(option, value) {
-        return option !== null && option !== void 0 ? option : value;
+      _getValue(option2, value) {
+        return option2 !== null && option2 !== void 0 ? option2 : value;
       }
     };
     exports.default = Settings;
@@ -84239,8 +84239,8 @@ var require_settings3 = __commonJS({
           throwErrorOnBrokenSymbolicLink: this._options.throwErrorOnBrokenSymbolicLink
         });
       }
-      _getValue(option, value) {
-        return option !== null && option !== void 0 ? option : value;
+      _getValue(option2, value) {
+        return option2 !== null && option2 !== void 0 ? option2 : value;
       }
     };
     exports.default = Settings;
@@ -84258,14 +84258,14 @@ var require_out3 = __commonJS({
     var sync_1 = require_sync4();
     var settings_1 = require_settings3();
     exports.Settings = settings_1.default;
-    function walk(directory, optionsOrSettingsOrCallback, callback) {
+    function walk2(directory, optionsOrSettingsOrCallback, callback) {
       if (typeof optionsOrSettingsOrCallback === "function") {
         new async_1.default(directory, getSettings()).read(optionsOrSettingsOrCallback);
         return;
       }
       new async_1.default(directory, getSettings(optionsOrSettingsOrCallback)).read(callback);
     }
-    exports.walk = walk;
+    exports.walk = walk2;
     function walkSync(directory, optionsOrSettings) {
       const settings = getSettings(optionsOrSettings);
       const provider = new sync_1.default(directory, settings);
@@ -84959,8 +84959,8 @@ var require_settings4 = __commonJS({
         }
         this.ignore = [].concat(this.ignore);
       }
-      _getValue(option, value) {
-        return option === void 0 ? value : option;
+      _getValue(option2, value) {
+        return option2 === void 0 ? value : option2;
       }
       _getFileSystemMethods(methods = {}) {
         return Object.assign(Object.assign({}, exports.DEFAULT_FILE_SYSTEM_ADAPTER), methods);
@@ -89690,7 +89690,7 @@ var $ZodUnion = /* @__PURE__ */ $constructor("$ZodUnion", (inst, def) => {
   defineLazyInternal(inst, "optout", (zod) => zod.def.options.some((o) => o._zod.optout === "optional") ? "optional" : void 0);
   defineLazyInternal(inst, "values", (zod) => {
     if (zod.def.options.every((o) => o._zod.values)) {
-      return new Set(zod.def.options.flatMap((option) => Array.from(option._zod.values)));
+      return new Set(zod.def.options.flatMap((option2) => Array.from(option2._zod.values)));
     }
     return void 0;
   });
@@ -89708,8 +89708,8 @@ var $ZodUnion = /* @__PURE__ */ $constructor("$ZodUnion", (inst, def) => {
     }
     let async = false;
     const results = [];
-    for (const option of def.options) {
-      const result = option._zod.run({
+    for (const option2 of def.options) {
+      const result = option2._zod.run({
         value: payload.value,
         issues: []
       }, ctx);
@@ -89768,8 +89768,8 @@ var $ZodXor = /* @__PURE__ */ $constructor("$ZodXor", (inst, def) => {
     }
     let async = false;
     const results = [];
-    for (const option of def.options) {
-      const result = option._zod.run({
+    for (const option2 of def.options) {
+      const result = option2._zod.run({
         value: payload.value,
         issues: []
       }, ctx);
@@ -89794,24 +89794,24 @@ function getDiscriminatedOption(union2, value) {
     map2 = discriminatorMap(internals.def);
     internals.bag.optionsMap = map2;
   }
-  const option = map2.get(value);
-  if (option === null)
+  const option2 = map2.get(value);
+  if (option2 === null)
     throw new Error(`Ambiguous discriminator value "${String(value)}"`);
-  return option;
+  return option2;
 }
 function discriminatorMap(def) {
   const map2 = /* @__PURE__ */ new Map();
-  for (const option of def.options) {
-    const values = option._zod.propValues?.[def.discriminator];
+  for (const option2 of def.options) {
+    const values = option2._zod.propValues?.[def.discriminator];
     if (!values || values.size === 0)
-      throw new Error(`Invalid discriminated union option at index "${def.options.indexOf(option)}"`);
+      throw new Error(`Invalid discriminated union option at index "${def.options.indexOf(option2)}"`);
     for (const value of values) {
       if (map2.has(value)) {
         if (value !== void 0)
           throw new Error(`Duplicate discriminator value "${String(value)}"`);
         map2.set(value, null);
       } else {
-        map2.set(value, option);
+        map2.set(value, option2);
       }
     }
   }
@@ -89824,10 +89824,10 @@ var $ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("$ZodDiscriminatedUnio
   defineLazyInternal(inst, "propValues", (zod) => {
     const propValues = {};
     let undefinedCount = 0;
-    for (const option of zod.def.options) {
-      const pv = option._zod.propValues;
+    for (const option2 of zod.def.options) {
+      const pv = option2._zod.propValues;
       if (!pv || Object.keys(pv).length === 0)
-        throw new Error(`Invalid discriminated union option at index "${zod.def.options.indexOf(option)}"`);
+        throw new Error(`Invalid discriminated union option at index "${zod.def.options.indexOf(option2)}"`);
       if (pv[zod.def.discriminator]?.has(void 0))
         undefinedCount++;
       for (const [k, v] of Object.entries(pv)) {
@@ -89843,8 +89843,8 @@ var $ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("$ZodDiscriminatedUnio
       propValues[zod.def.discriminator]?.delete(void 0);
     return propValues;
   });
-  def.options.forEach((option, i) => {
-    const propShape = rawShape(option._zod.def);
+  def.options.forEach((option2, i) => {
+    const propShape = rawShape(option2._zod.def);
     if (propShape && !Object.prototype.hasOwnProperty.call(propShape, def.discriminator)) {
       throw new Error(`Invalid discriminated union option at index "${i}"`);
     }
@@ -100155,8 +100155,8 @@ function generateDiscriminatedUnionCheck(doc, ctx, def, accessor) {
   doc.write(`let ${outputVar};`);
   let firstBranch = true;
   const claimed = /* @__PURE__ */ new Set();
-  for (const option of def.options) {
-    const values = option._zod.propValues?.[def.discriminator];
+  for (const option2 of def.options) {
+    const values = option2._zod.propValues?.[def.discriminator];
     if (!values || values.size === 0) {
       throw new ZodCompileUnsupportedError("discriminated union option without static discriminator values");
     }
@@ -100170,7 +100170,7 @@ function generateDiscriminatedUnionCheck(doc, ctx, def, accessor) {
     const prefix = firstBranch ? "if" : "else if";
     doc.write(`${prefix} (${conditions.join(" || ")}) {`);
     doc.indented((d) => {
-      const branchOutput = generateCheck(d, ctx, option, accessor);
+      const branchOutput = generateCheck(d, ctx, option2, accessor);
       d.write(`${outputVar} = ${branchOutput};`);
     });
     doc.write(`}`);
@@ -101742,14 +101742,14 @@ function compactTypeUnion(schema) {
   if (!Array.isArray(options) || options.length === 0 || schema.type !== void 0)
     return;
   const types = [];
-  for (const option of options) {
-    if (!option || typeof option !== "object")
+  for (const option2 of options) {
+    if (!option2 || typeof option2 !== "object")
       return;
-    compactTypeUnion(option);
-    const keys = Object.keys(option);
+    compactTypeUnion(option2);
+    const keys = Object.keys(option2);
     if (keys.length !== 1 || keys[0] !== "type")
       return;
-    const type = option.type;
+    const type = option2.type;
     for (const member of Array.isArray(type) ? type : [type]) {
       if (typeof member !== "string")
         return;
@@ -102039,8 +102039,8 @@ function isTransforming(_schema, _ctx) {
     return false;
   }
   if (def.type === "union") {
-    for (const option of def.options) {
-      if (isTransforming(option, ctx))
+    for (const option2 of def.options) {
+      if (isTransforming(option2, ctx))
         return true;
     }
     return false;
@@ -105774,13 +105774,27 @@ function ident(s) {
   return /^[a-z_][a-z0-9_]*$/.test(s) ? s : `"${s.replaceAll('"', '""')}"`;
 }
 
-// src/rules/supabase/permissive-policy.ts
-var ID3 = "supabase/permissive-policy";
+// src/rules/supabase/policy-shared.ts
 var API_ROLES = /* @__PURE__ */ new Set(["anon", "authenticated", "public"]);
 var reachesApiRoles = (p) => p.roles.length === 0 || p.roles.some((r) => API_ROLES.has(r));
-function expressions(p) {
-  if (p.usingTrue && p.checkTrue) return "using and with check";
-  return p.usingTrue ? "using" : "with check";
+var policyLabel = (p) => `Policy "${p.name.replaceAll('"', '""')}" on ${ident(p.schema)}.${ident(p.table)}`;
+
+// src/rules/supabase/permissive-policy.ts
+var ID3 = "supabase/permissive-policy";
+function clauses(using, check2) {
+  if (using && check2) return "using and with check";
+  return using ? "using" : "with check";
+}
+function describe3(p) {
+  const command = p.command === "all" ? "ALL commands" : p.command.toUpperCase();
+  if (p.usingTrue || p.checkTrue) {
+    const roles = p.roles.length === 0 ? "PUBLIC" : [...p.roles].sort().map((r) => r === "public" ? "PUBLIC" : r).join(", ");
+    return `${policyLabel(p)} allows ${command} to ${roles} with an always-true ${clauses(p.usingTrue, p.checkTrue)} expression.`;
+  }
+  if (p.usingSignedInOnly || p.checkSignedInOnly) {
+    return `${policyLabel(p)} allows ${command} on every row to any signed-in user: its ${clauses(p.usingSignedInOnly, p.checkSignedInOnly)} expression only checks that someone is signed in.`;
+  }
+  return void 0;
 }
 var permissivePolicy = {
   id: ID3,
@@ -105790,17 +105804,17 @@ var permissivePolicy = {
   check(model) {
     const findings = [];
     for (const p of model.schema.policies) {
-      if (!p.permissive || !(p.usingTrue || p.checkTrue) || !reachesApiRoles(p)) continue;
-      const command = p.command === "all" ? "ALL commands" : p.command.toUpperCase();
-      const roles = p.roles.length === 0 ? "PUBLIC" : [...p.roles].sort().map((r) => r === "public" ? "PUBLIC" : r).join(", ");
+      if (!p.permissive || !reachesApiRoles(p)) continue;
+      const message = describe3(p);
+      if (message === void 0) continue;
       findings.push({
         ruleId: ID3,
         severity: p.command === "select" ? "medium" : "high",
-        message: `Policy "${p.name.replaceAll('"', '""')}" on ${ident(p.schema)}.${ident(p.table)} allows ${command} to ${roles} with an always-true ${expressions(p)} expression.`,
+        message,
         file: p.at.file,
         line: p.at.line,
         fingerprint: fingerprint(ID3, p.at.file, `${p.schema}\0${p.table}\0${p.name}`),
-        hint: "Replace true with an ownership check, e.g. using ((select auth.uid()) = user_id)."
+        hint: `${p.usingTrue || p.checkTrue ? "Replace true with" : "Add"} an ownership check, e.g. using ((select auth.uid()) = user_id).`
       });
     }
     return findings;
@@ -105836,7 +105850,7 @@ var publicBucket = {
 
 // src/rules/supabase/rls-disabled.ts
 var ID5 = "supabase/rls-disabled";
-function describe3(t, qualified) {
+function describe4(t, qualified) {
   if (t.grantedTo.size > 0) {
     const roles = [...t.grantedTo].sort().map((r) => r === "public" ? "PUBLIC" : r).join(", ");
     return {
@@ -105865,7 +105879,7 @@ var rlsDisabled = {
     for (const t of model.schema.tables.values()) {
       if (t.rlsEnabled || !ctx.config.exposedSchemas.includes(t.schema)) continue;
       const qualified = `${ident(t.schema)}.${ident(t.name)}`;
-      const { severity: severity2, message } = describe3(t, qualified);
+      const { severity: severity2, message } = describe4(t, qualified);
       findings.push({
         ruleId: ID5,
         severity: severity2,
@@ -105880,10 +105894,58 @@ var rlsDisabled = {
   }
 };
 
+// src/rules/supabase/security-definer-function.ts
+var ID6 = "supabase/security-definer-function";
+function audience(f) {
+  const { public: everyone, anon, authenticated } = f.execute;
+  const writes = f.access === "write";
+  if (everyone === "granted" || anon === "granted") {
+    return { severity: writes ? "high" : "low", who: "anyone with the public key can call it" };
+  }
+  if (authenticated === "granted") {
+    return { severity: writes ? "medium" : "low", who: "any signed-in user can call it" };
+  }
+  if (anon === "default" || authenticated === "default") {
+    return {
+      severity: "low",
+      who: "older Supabase projects still let API users call it, because revoking from PUBLIC leaves their direct grants"
+    };
+  }
+  return void 0;
+}
+var securityDefinerFunction = {
+  id: ID6,
+  title: "Function anyone can call bypasses row-level security",
+  defaultSeverity: "high",
+  docs: "supabasesecurity-definer-function",
+  check(model, ctx) {
+    const findings = [];
+    for (const f of model.schema.functions) {
+      if (!f.securityDefiner || !ctx.config.exposedSchemas.includes(f.schema)) continue;
+      if (f.checksCaller || f.access === "none" || f.returns === "trigger") continue;
+      if (f.returns === "boolean" && f.access === "read") continue;
+      const reach = audience(f);
+      if (!reach) continue;
+      const name = `${ident(f.schema)}.${ident(f.name)}`;
+      const does = f.access === "write" ? "changes" : "reads";
+      findings.push({
+        ruleId: ID6,
+        severity: reach.severity,
+        message: `Function ${name} ${does} data with its owner's rights and never checks who is calling; ${reach.who}.`,
+        file: f.at.file,
+        line: f.at.line,
+        fingerprint: fingerprint(ID6, f.at.file, `${f.schema}\0${f.name}\0${f.args.join()}`),
+        hint: `revoke execute on function ${name}(${f.args.join(", ")}) from public, anon, authenticated;`
+      });
+    }
+    return findings;
+  }
+};
+
 // src/rules/supabase/service-role-shared.ts
 var DEMO_MESSAGE = "This is the public demo service-role key that every local Supabase install shares. It is harmless locally and opens no hosted project.";
 var DEMO_HINT = "Nothing to change for local development. If you self-host Supabase, generate your own JWT secret and keys before deploying.";
-function secretFindings(ruleId, kind, model, describe5, hint) {
+function secretFindings(ruleId, kind, model, describe6, hint) {
   const seen = /* @__PURE__ */ new Map();
   const findings = [];
   for (const c of model.secrets) {
@@ -105894,7 +105956,7 @@ function secretFindings(ruleId, kind, model, describe5, hint) {
     findings.push({
       ruleId,
       severity: c.localDemo ? "low" : "critical",
-      message: c.localDemo ? DEMO_MESSAGE : describe5(c),
+      message: c.localDemo ? DEMO_MESSAGE : describe6(c),
       file: c.at.file,
       line: c.at.line,
       fingerprint: fingerprint(ruleId, c.at.file, `${kind}\0${c.variable ?? ""}\0${n}`),
@@ -105905,15 +105967,15 @@ function secretFindings(ruleId, kind, model, describe5, hint) {
 }
 
 // src/rules/supabase/service-role-in-client.ts
-var ID6 = "supabase/service-role-in-client";
+var ID7 = "supabase/service-role-in-client";
 var serviceRoleInClient = {
-  id: ID6,
+  id: ID7,
   title: "Service-role key referenced in client code",
   defaultSeverity: "critical",
   docs: "supabaseservice-role-in-client",
   check(model) {
     return secretFindings(
-      ID6,
+      ID7,
       "client-ref",
       model,
       (c) => `${c.variable ?? c.redacted} is referenced in client-side code; a service-role key must never reach the browser.`,
@@ -105923,15 +105985,15 @@ var serviceRoleInClient = {
 };
 
 // src/rules/supabase/service-role-in-code.ts
-var ID7 = "supabase/service-role-in-code";
+var ID8 = "supabase/service-role-in-code";
 var serviceRoleInCode = {
-  id: ID7,
+  id: ID8,
   title: "Service-role key hard-coded in source",
   defaultSeverity: "critical",
   docs: "supabaseservice-role-in-code",
   check(model) {
     return secretFindings(
-      ID7,
+      ID8,
       "code-literal",
       model,
       (c) => `A Supabase service-role key (${c.redacted}) is hard-coded here; it bypasses row-level security.`,
@@ -105941,15 +106003,15 @@ var serviceRoleInCode = {
 };
 
 // src/rules/supabase/service-role-in-env.ts
-var ID8 = "supabase/service-role-in-env";
+var ID9 = "supabase/service-role-in-env";
 var serviceRoleInEnv = {
-  id: ID8,
+  id: ID9,
   title: "Service-role key in an env file git would commit",
   defaultSeverity: "critical",
   docs: "supabaseservice-role-in-env",
   check(model) {
     return secretFindings(
-      ID8,
+      ID9,
       "env-literal",
       model,
       (c) => `A Supabase service-role key (${c.redacted}) is in this env file, which is tracked or not gitignored${c.variable ? ` as ${c.variable}` : ""}.`,
@@ -105958,10 +106020,85 @@ var serviceRoleInEnv = {
   }
 };
 
+// src/rules/supabase/user-metadata-policy.ts
+var ID10 = "supabase/user-metadata-policy";
+var userMetadataPolicy = {
+  id: ID10,
+  title: "RLS policy trusts metadata that users can edit",
+  defaultSeverity: "high",
+  docs: "supabaseuser-metadata-policy",
+  check(model) {
+    return model.schema.policies.filter((p) => (p.usingUserMetadata || p.checkUserMetadata) && reachesApiRoles(p)).map((p) => ({
+      ruleId: ID10,
+      severity: "high",
+      message: `${policyLabel(p)} trusts user_metadata, which users can edit on their own account.`,
+      file: p.at.file,
+      line: p.at.line,
+      fingerprint: fingerprint(ID10, p.at.file, `${p.schema}\0${p.table}\0${p.name}`),
+      hint: "Read the role from app_metadata, which only the server can change, or from a table that users cannot write to."
+    }));
+  }
+};
+
+// src/rules/supabase/view-bypasses-rls.ts
+var ID11 = "supabase/view-bypasses-rls";
+var AUTH_USERS = "auth.users";
+function alreadyReadable(schema, table, view) {
+  const anonCanQuery = !view.anonRevoked || view.grantedTo.has("anon") || view.grantedTo.has("public");
+  return schema.policies.some(
+    (p) => `${p.schema}.${p.table}` === table && p.permissive && p.usingTrue && (p.command === "select" || p.command === "all") && (p.roles.length === 0 || p.roles.some((r) => r === "public" || r === "anon") || p.roles.includes("authenticated") && !anonCanQuery)
+  );
+}
+function exposedTables(schema, views, view) {
+  const exposed = [];
+  const pending = new Set(view.checksCaller ? [] : view.reads);
+  for (const name of pending) {
+    const inner = views.get(name);
+    if (inner) {
+      if (!inner.checksCaller) for (const read of inner.reads) pending.add(read);
+    } else if (name === AUTH_USERS || schema.tables.get(name)?.rlsEnabled && !alreadyReadable(schema, name, view)) {
+      exposed.push(name);
+    }
+  }
+  return exposed.sort();
+}
+var viewBypassesRls = {
+  id: ID11,
+  title: "View shows rows that row-level security protects",
+  defaultSeverity: "high",
+  docs: "supabaseview-bypasses-rls",
+  check(model, ctx) {
+    const findings = [];
+    const views = new Map(model.schema.views.map((v) => [`${v.schema}.${v.name}`, v]));
+    for (const v of model.schema.views) {
+      if (v.securityInvoker || !ctx.config.exposedSchemas.includes(v.schema)) continue;
+      if (v.defaultsRevoked && v.grantedTo.size === 0) continue;
+      const tables = exposedTables(model.schema, views, v);
+      if (tables.length === 0) continue;
+      const view = `${ident(v.schema)}.${ident(v.name)}`;
+      const sources = tables.map((t) => t.split(".").map(ident).join(".")).join(", ");
+      findings.push({
+        ruleId: ID11,
+        severity: tables.includes(AUTH_USERS) ? "critical" : "high",
+        message: `View ${view} ignores the row-level security of ${sources} and shows its rows to anyone who can query the view.`,
+        file: v.at.file,
+        line: v.at.line,
+        fingerprint: fingerprint(ID11, v.at.file, `${v.schema}\0${v.name}`),
+        // PostgreSQL has no security_invoker for materialized views
+        hint: v.materialized ? `revoke all on ${view} from anon, authenticated;` : `alter view ${view} set (security_invoker = true);`
+      });
+    }
+    return findings;
+  }
+};
+
 // src/rules/index.ts
 var allRules = [
   rlsDisabled,
   permissivePolicy,
+  userMetadataPolicy,
+  viewBypassesRls,
+  securityDefinerFunction,
   publicBucket,
   serviceRoleInCode,
   serviceRoleInClient,
@@ -106203,7 +106340,7 @@ import { mkdir, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve as resolve3 } from "node:path";
 
 // src/core/engine.ts
-function describe4(err) {
+function describe5(err) {
   try {
     const msg = err?.message;
     if (msg !== void 0 && msg !== null) return String(msg);
@@ -106222,7 +106359,7 @@ function ruleError(id, err) {
     file: ".",
     line: 1,
     diagnostic: true,
-    message: `rule ${id} crashed: ${sanitize(describe4(err))}`,
+    message: `rule ${id} crashed: ${sanitize(describe5(err))}`,
     fingerprint: fingerprint("rule-error", ".", id)
   };
 }
@@ -106310,7 +106447,7 @@ function exitCode(findings, opts) {
 }
 
 // src/core/meta.ts
-var VERSION = true ? "0.1.1" : "0.0.0-dev";
+var VERSION = true ? "0.2.0" : "0.0.0-dev";
 var REPO_URL = "https://github.com/OMAR424242/shiphound";
 
 // src/extractors/manifest.ts
@@ -107393,6 +107530,266 @@ function extractDependencies(files) {
   return { dependencies, diagnostics };
 }
 
+// src/extractors/ast.ts
+var DEFAULT_SCHEMA = "public";
+var keyOf = (schema, name) => `${schema}.${name}`;
+function splitName(parts) {
+  return { schema: parts.at(-2) ?? DEFAULT_SCHEMA, name: parts.at(-1) ?? "" };
+}
+var nameParts = (names) => (names ?? []).map((n) => String(n?.String?.sval));
+function walk(node2, visit2) {
+  if (Array.isArray(node2)) {
+    for (const item of node2) walk(item, visit2);
+  } else if (node2 !== null && typeof node2 === "object") {
+    for (const [key, value] of Object.entries(node2)) {
+      if (/^[A-Z]/.test(key)) visit2(key, value);
+      walk(value, visit2);
+    }
+  }
+}
+function calledFunctions(node2) {
+  const out = /* @__PURE__ */ new Set();
+  walk(node2, (type, body) => {
+    if (type === "FuncCall") out.add(nameParts(body.funcname).join(".").toLowerCase());
+  });
+  return out;
+}
+function apiRoles(grantees) {
+  const out = [];
+  for (const g of grantees ?? []) {
+    const r = g?.RoleSpec;
+    if (r?.roletype === "ROLESPEC_PUBLIC") out.push("public");
+    else if (r?.rolename === "anon" || r?.rolename === "authenticated") out.push(r.rolename);
+  }
+  return out;
+}
+function defaultPrivilegeSchemas(options) {
+  const option2 = (options ?? []).find((o) => o?.DefElem?.defname === "schemas");
+  return option2 ? nameParts(option2.DefElem.arg?.List?.items) : [void 0];
+}
+var withoutComments = (sql) => sql.replace(/--[^\n]*/g, " ").replace(/\/\*[\s\S]*?(?:\*\/|$)/g, " ");
+function codeOf(options) {
+  const arg = options?.find((o) => o?.DefElem?.defname === "as")?.DefElem.arg;
+  return withoutComments(arg?.String?.sval ?? arg?.List?.items?.[0]?.String?.sval ?? "");
+}
+var CALLER = /^(?:auth\.(?:uid|jwt|role|email)|(?:pg_catalog\.)?current_setting)$/;
+var identifiesCaller = (calls) => [...calls].some((c) => CALLER.test(c));
+
+// src/extractors/functions.ts
+var TRIGGER_TYPES = /* @__PURE__ */ new Set(["trigger", "event_trigger"]);
+var WRITES = /\b(?:insert\s+into|delete\s+from|truncate|merge\s+into|update\s+(?:only\s+)?[\w."%]+(?:\s+(?:as\s+)?\w+)?\s+set)\b/i;
+var READS = /\b(?:from|join)\s+(?:only\s+)?["a-z_%]/i;
+var SECRET_PARAM = /token|secret|password|api_?key/i;
+var CALL = /(?<!\w)((?:"?\w+"?\s*\.\s*)?"?\w+"?)\s*\(/g;
+function typeName(type) {
+  return (nameParts(type?.names).at(-1) ?? "") + (type?.arrayBounds ? "[]" : "");
+}
+var option = (options, name) => options?.find((o) => o?.DefElem?.defname === name)?.DefElem.arg;
+function describeBody(body) {
+  if (body.sql_body) {
+    let access = "none";
+    walk(body.sql_body, (type) => {
+      if (/^(?:Insert|Update|Delete|Merge)Stmt$/.test(type)) access = "write";
+      else if (type === "RangeVar" && access === "none") access = "read";
+    });
+    return { access, calls: calledFunctions(body.sql_body) };
+  }
+  const code = codeOf(body.options);
+  const calls = [...code.matchAll(CALL)].map((m) => m[1].replace(/["\s]/g, "").toLowerCase());
+  return {
+    access: WRITES.test(code) ? "write" : READS.test(code) ? "read" : "none",
+    calls: new Set(calls)
+  };
+}
+var FunctionCatalog = class {
+  byKey = /* @__PURE__ */ new Map();
+  defaults = [];
+  create(body, at) {
+    const { schema, name } = splitName(nameParts(body.funcname));
+    const params = (body.parameters ?? []).map((p) => p?.FunctionParameter).filter((p) => p?.mode !== "FUNC_PARAM_OUT" && p?.mode !== "FUNC_PARAM_TABLE");
+    const args = params.map((p) => typeName(p.argType));
+    const returns = typeName(body.returnType);
+    const next = {
+      schema,
+      name,
+      args,
+      at,
+      securityDefiner: option(body.options, "security")?.Boolean?.boolval === true,
+      returns: TRIGGER_TYPES.has(returns) ? "trigger" : returns === "bool" ? "boolean" : "other",
+      takesSecret: params.some((p) => SECRET_PARAM.test(p.name ?? "")),
+      checksCaller: false,
+      // resolved in list(), once every helper is known
+      ...describeBody(body)
+    };
+    const siblings = this.byKey.get(keyOf(schema, name)) ?? [];
+    const existing = siblings.find((f) => f.args.join() === args.join());
+    if (existing) {
+      Object.assign(existing, next);
+      return;
+    }
+    this.byKey.set(keyOf(schema, name), [
+      ...siblings,
+      {
+        ...next,
+        execute: {
+          public: this.initial("public", schema),
+          anon: this.initial("anon", schema),
+          authenticated: this.initial("authenticated", schema)
+        }
+      }
+    ]);
+  }
+  /** A new function is callable by PUBLIC; older projects also grant the API roles directly. */
+  initial(role, schema) {
+    const last = this.defaults.findLast(
+      // a per-schema revoke cannot undo PostgreSQL's built-in grant to PUBLIC
+      (d) => d.role === role && (d.schema === void 0 || role !== "public" && d.schema === schema)
+    );
+    if (last) return last.revoke ? "revoked" : "granted";
+    return role === "public" ? "granted" : "default";
+  }
+  alterDefaults(body) {
+    const action = body.action;
+    for (const role of apiRoles(action.grantees)) {
+      for (const schema of defaultPrivilegeSchemas(body.options)) {
+        this.defaults.push({ schema, role, revoke: !action.is_grant });
+      }
+    }
+  }
+  grant(body) {
+    const objects = body.objects ?? [];
+    let targets;
+    if (body.targtype === "ACL_TARGET_ALL_IN_SCHEMA") {
+      const schemas = new Set(nameParts(objects));
+      targets = [...this.byKey.values()].flat().filter((f) => schemas.has(f.schema));
+    } else {
+      targets = objects.flatMap((o) => this.find(o?.ObjectWithArgs));
+    }
+    for (const f of targets) {
+      for (const role of apiRoles(body.grantees)) {
+        f.execute[role] = body.is_grant ? "granted" : "revoked";
+      }
+    }
+  }
+  alter(body) {
+    const security = body.actions?.find((a) => a?.DefElem?.defname === "security");
+    if (!security) return;
+    for (const f of this.find(body.func)) {
+      f.securityDefiner = security.DefElem.arg?.Boolean?.boolval === true;
+    }
+  }
+  drop(objects) {
+    for (const f of (objects ?? []).flatMap((o) => this.find(o?.ObjectWithArgs))) this.remove(f);
+  }
+  move(object2, to) {
+    for (const f of this.find(object2?.ObjectWithArgs)) {
+      this.remove(f);
+      Object.assign(f, to);
+      const key = keyOf(f.schema, f.name);
+      this.byKey.set(key, [...this.byKey.get(key) ?? [], f]);
+    }
+  }
+  remove(f) {
+    const key = keyOf(f.schema, f.name);
+    this.byKey.set(
+      key,
+      (this.byKey.get(key) ?? []).filter((other) => other !== f)
+    );
+  }
+  /** The overloads a statement names; without an argument list, all of them. */
+  find(object2) {
+    const { schema, name } = splitName(nameParts(object2?.objname));
+    const candidates = this.byKey.get(keyOf(schema, name)) ?? [];
+    if (object2?.args_unspecified) return candidates;
+    const args = (object2?.objargs ?? []).map((a) => typeName(a?.TypeName)).join();
+    return candidates.filter((f) => f.args.join() === args);
+  }
+  /** Every function that looks at who is calling, itself or through a function it calls. */
+  callerAware() {
+    const callersOf = /* @__PURE__ */ new Map();
+    const aware = /* @__PURE__ */ new Set();
+    for (const [key, overloads] of this.byKey) {
+      for (const { calls } of overloads) {
+        if (identifiesCaller(calls)) aware.add(key);
+        for (const call of calls) {
+          const { schema, name } = splitName(call.split("."));
+          const callee = keyOf(schema, name);
+          const callers = callersOf.get(callee);
+          if (callers) callers.push(key);
+          else callersOf.set(callee, [key]);
+        }
+      }
+    }
+    for (const key of aware) {
+      for (const caller of callersOf.get(key) ?? []) aware.add(caller);
+    }
+    return aware;
+  }
+  /** Returns a test for whether any of these calls leads to a check of who is calling. */
+  callerCheck() {
+    const aware = this.callerAware();
+    return (calls) => identifiesCaller(calls) || [...calls].some((call) => {
+      const { schema, name } = splitName(call.split("."));
+      return aware.has(keyOf(schema, name));
+    });
+  }
+  list() {
+    const checksCaller = this.callerCheck();
+    return [...this.byKey.values()].flat().map(({ calls, takesSecret, ...info }) => ({
+      ...info,
+      checksCaller: takesSecret || checksCaller(calls)
+    }));
+  }
+};
+
+// src/extractors/policy-expr.ts
+var isConstTrue = (expr) => expr?.A_Const?.boolval?.boolval === true;
+function unwrap(expr) {
+  if (expr?.TypeCast) return unwrap(expr.TypeCast.arg);
+  const select = expr?.SubLink?.subselect?.SelectStmt;
+  const isPlainValue = expr?.SubLink?.subLinkType === "EXPR_SUBLINK" && select?.targetList?.length === 1 && !select.fromClause && !select.whereClause;
+  return isPlainValue ? unwrap(select.targetList[0]?.ResTarget?.val) : expr;
+}
+var isCall = (expr, ...names) => names.includes(nameParts(unwrap(expr)?.FuncCall?.funcname).join("."));
+var constant = (expr) => unwrap(expr)?.A_Const?.sval?.sval;
+function isRole(expr) {
+  if (isCall(expr, "auth.role")) return true;
+  const e = unwrap(expr)?.A_Expr;
+  return e?.name?.[0]?.String?.sval === "->>" && isCall(e.lexpr, "auth.jwt") && constant(e.rexpr) === "role";
+}
+function holdsForSignedIn(expr) {
+  if (isConstTrue(expr)) return true;
+  if (expr?.BoolExpr) {
+    const args = expr.BoolExpr.args ?? [];
+    if (expr.BoolExpr.boolop === "AND_EXPR") return args.every(holdsForSignedIn);
+    return expr.BoolExpr.boolop === "OR_EXPR" && args.some(holdsForSignedIn);
+  }
+  if (expr?.NullTest) {
+    const { nulltesttype, arg } = expr.NullTest;
+    return nulltesttype === "IS_NOT_NULL" && isCall(arg, "auth.uid", "auth.jwt", "auth.role");
+  }
+  const e = expr?.A_Expr;
+  if (e?.kind !== "AEXPR_OP" || e.name?.[0]?.String?.sval !== "=") return false;
+  return isRole(e.lexpr) && constant(e.rexpr) === "authenticated" || isRole(e.rexpr) && constant(e.lexpr) === "authenticated";
+}
+var METADATA_KEY = /^(?:user_metadata|\{\s*"?user_metadata"?\s*[,}].*)$/s;
+function readsUserMetadata(expr) {
+  let found = false;
+  walk(expr, (type, body) => {
+    if (type === "A_Const") found ||= METADATA_KEY.test(body?.sval?.sval ?? "");
+    if (type === "ColumnRef") found ||= nameParts(body.fields).at(-1) === "raw_user_meta_data";
+  });
+  return found;
+}
+function describeExpression(policy, clause, expr) {
+  const always = isConstTrue(expr);
+  policy[`${clause}True`] = always;
+  delete policy[`${clause}SignedInOnly`];
+  delete policy[`${clause}UserMetadata`];
+  if (!always && holdsForSignedIn(expr)) policy[`${clause}SignedInOnly`] = true;
+  if (readsUserMetadata(expr)) policy[`${clause}UserMetadata`] = true;
+}
+
 // src/extractors/pg.ts
 var import_parser = __toESM(require_wasm(), 1);
 var SqlParseError = class extends Error {
@@ -107460,7 +107857,6 @@ async function parseSql(sql, parseFn = import_parser.parse) {
 }
 
 // src/extractors/schema.ts
-var DEFAULT_SCHEMA = "public";
 var TABLE_PRIVILEGES = [
   "select",
   "insert",
@@ -107470,9 +107866,9 @@ var TABLE_PRIVILEGES = [
   "references",
   "trigger"
 ];
-var keyOf = (schema, name) => `${schema}.${name}`;
+var relationKey = (rel) => keyOf(rel.schemaname ?? DEFAULT_SCHEMA, rel.relname ?? "");
 function lookup(rel, ctx) {
-  return ctx.state.tables.get(keyOf(rel.schemaname ?? DEFAULT_SCHEMA, rel.relname ?? ""));
+  return ctx.state.tables.get(relationKey(rel));
 }
 var policyKey = (p) => `${p.schema}\0${p.table}\0${p.name}`;
 function rekey(ctx, table, schema, name) {
@@ -107490,6 +107886,8 @@ function rekey(ctx, table, schema, name) {
   table.name = name;
   ctx.state.tables.set(keyOf(schema, name), table);
 }
+var newRelationsRevoked = (ctx, schema) => defaultRevoked(ctx, schema, "anon") && defaultRevoked(ctx, schema, "authenticated");
+var defaultRevoked = (ctx, schema, role) => ctx.defaults.findLast((e) => e.role === role && (e.schema ?? schema) === schema)?.revoke === true;
 var coversSchema = (body, schema) => !/\bschema_name\b/i.test(body) || body.includes(`'${schema}'`);
 function registerTable(rel, ctx) {
   if (!rel?.relname || rel.relpersistence === "t") return;
@@ -107502,20 +107900,79 @@ function registerTable(rel, ctx) {
     rlsEnabled: [...ctx.autoRlsTriggers.values()].some((fn) => coversSchema(fn, schema)),
     at: { file: ctx.file, line: ctx.line },
     grantedTo: /* @__PURE__ */ new Set(),
-    defaultsRevoked: ["anon", "authenticated"].every(
-      (role) => ctx.defaults.findLast((e) => e.role === role && (e.schema ?? schema) === schema)?.revoke
-    )
+    defaultsRevoked: newRelationsRevoked(ctx, schema)
   });
 }
 var onCreateStmt = (body, ctx) => registerTable(body.relation, ctx);
+var isOn = (value) => value === void 0 || /^(?:true|on|yes|1)$/i.test(value.String?.sval ?? value.Integer?.ival ?? "");
+var invokerOption = (options) => {
+  const o = options?.findLast((d) => d?.DefElem?.defname === "security_invoker");
+  return o ? isOn(o.DefElem.arg) : void 0;
+};
+function relationsIn(query) {
+  const ctes = /* @__PURE__ */ new Set();
+  const reads = /* @__PURE__ */ new Set();
+  walk(query, (type, body) => {
+    if (type === "CommonTableExpr") ctes.add(body.ctename);
+  });
+  walk(query, (type, body) => {
+    if (type !== "RangeVar" || !body.schemaname && ctes.has(body.relname)) return;
+    reads.add(keyOf(body.schemaname ?? DEFAULT_SCHEMA, body.relname));
+  });
+  return [...reads];
+}
+function registerView(rel, query, options, ctx) {
+  const schema = rel.schemaname ?? DEFAULT_SCHEMA;
+  const name = rel.relname ?? "";
+  const existing = ctx.views.get(keyOf(schema, name));
+  const view = {
+    schema,
+    name,
+    at: { file: ctx.file, line: ctx.line },
+    grantedTo: /* @__PURE__ */ new Set(),
+    defaultsRevoked: newRelationsRevoked(ctx, schema),
+    anonRevoked: defaultRevoked(ctx, schema, "anon"),
+    ...existing,
+    securityInvoker: invokerOption(options) ?? false,
+    materialized: false,
+    reads: relationsIn(query),
+    calls: calledFunctions(query),
+    checksCaller: false
+    // resolved after replay, once every helper function is known
+  };
+  if (existing) {
+    Object.assign(existing, view, { at: { file: ctx.file, line: ctx.line } });
+  } else ctx.views.set(keyOf(schema, name), view);
+}
+var onViewStmt = (body, ctx) => {
+  if (body.view?.relpersistence === "t") return;
+  registerView(body.view, body.query, body.options, ctx);
+};
 var onCreateTableAsStmt = (body, ctx) => {
+  if (body.objtype === "OBJECT_MATVIEW" && body.into?.rel) {
+    const rel = body.into.rel;
+    registerView(rel, body.query, void 0, ctx);
+    ctx.views.get(keyOf(rel.schemaname ?? DEFAULT_SCHEMA, rel.relname)).materialized = true;
+    return;
+  }
   if (body.objtype !== "OBJECT_TABLE") return;
   registerTable(body.into?.rel, ctx);
 };
+function alterView(view, body) {
+  for (const cmd of body.cmds ?? []) {
+    const { subtype, def } = cmd?.AlterTableCmd ?? {};
+    const value = invokerOption(def?.List?.items);
+    if (value === void 0) continue;
+    if (subtype === "AT_SetRelOptions") view.securityInvoker = value;
+    else if (subtype === "AT_ResetRelOptions") view.securityInvoker = false;
+  }
+}
 var onAlterTableStmt = (body, ctx) => {
-  if (body.objtype !== "OBJECT_TABLE" || !body.relation) return;
+  if (!body.relation) return;
+  const view = ctx.views.get(relationKey(body.relation));
+  if (view) return alterView(view, body);
   const table = lookup(body.relation, ctx);
-  if (!table) return;
+  if (body.objtype !== "OBJECT_TABLE" || !table) return;
   for (const cmd of body.cmds ?? []) {
     const subtype = cmd?.AlterTableCmd?.subtype;
     if (subtype === "AT_EnableRowSecurity") table.rlsEnabled = true;
@@ -107525,6 +107982,16 @@ var onAlterTableStmt = (body, ctx) => {
 var onDropStmt = (body, ctx) => {
   if (body.removeType === "OBJECT_EVENT_TRIGGER") {
     for (const obj of body.objects ?? []) ctx.autoRlsTriggers.delete(obj?.String?.sval);
+    return;
+  }
+  if (body.removeType === "OBJECT_FUNCTION" || body.removeType === "OBJECT_ROUTINE") {
+    return ctx.functions.drop(body.objects);
+  }
+  if (body.removeType === "OBJECT_VIEW" || body.removeType === "OBJECT_MATVIEW") {
+    for (const obj of body.objects ?? []) {
+      const { schema, name } = splitName(nameParts(obj?.List?.items));
+      ctx.views.delete(keyOf(schema, name));
+    }
     return;
   }
   const isPolicy = body.removeType === "OBJECT_POLICY";
@@ -107545,18 +108012,35 @@ var onDropStmt = (body, ctx) => {
     }
   }
 };
+function moveView(ctx, rel, to) {
+  const view = ctx.views.get(relationKey(rel));
+  if (!view) return false;
+  ctx.views.delete(relationKey(rel));
+  Object.assign(view, to);
+  ctx.views.set(keyOf(view.schema, view.name), view);
+  return true;
+}
 var onRenameStmt = (body, ctx) => {
   if (body.renameType === "OBJECT_POLICY") return renamePolicy(body, ctx);
-  if (body.renameType !== "OBJECT_TABLE" || !body.relation || !body.newname) return;
+  if (body.renameType === "OBJECT_FUNCTION") {
+    return ctx.functions.move(body.object, { name: body.newname });
+  }
+  if (!body.relation || !body.newname) return;
+  if (moveView(ctx, body.relation, { name: body.newname })) return;
+  if (body.renameType !== "OBJECT_TABLE") return;
   const table = lookup(body.relation, ctx);
   if (table) rekey(ctx, table, table.schema, body.newname);
 };
 var onAlterObjectSchemaStmt = (body, ctx) => {
-  if (body.objectType !== "OBJECT_TABLE" || !body.relation || !body.newschema) return;
+  if (body.objectType === "OBJECT_FUNCTION") {
+    return ctx.functions.move(body.object, { schema: body.newschema });
+  }
+  if (!body.relation || !body.newschema) return;
+  if (moveView(ctx, body.relation, { schema: body.newschema })) return;
+  if (body.objectType !== "OBJECT_TABLE") return;
   const table = lookup(body.relation, ctx);
   if (table) rekey(ctx, table, body.newschema, table.name);
 };
-var isConstTrue = (expr) => expr?.A_Const?.boolval?.boolval === true;
 function policyRoles(roles) {
   const specs = (roles ?? []).map((r) => r?.RoleSpec);
   return specs.some((r) => r?.roletype === "ROLESPEC_PUBLIC") ? [] : specs.map((r) => r?.rolename ?? String(r?.roletype).replace("ROLESPEC_", "").toLowerCase());
@@ -107566,8 +108050,8 @@ var onAlterPolicyStmt = (body, ctx) => {
   const policy = ctx.policies.get(policyKeyOf(body.table, body.policy_name));
   if (!policy) return;
   if (body.roles) policy.roles = policyRoles(body.roles);
-  if (body.qual) policy.usingTrue = isConstTrue(body.qual);
-  if (body.with_check) policy.checkTrue = isConstTrue(body.with_check);
+  if (body.qual) describeExpression(policy, "using", body.qual);
+  if (body.with_check) describeExpression(policy, "check", body.with_check);
   policy.at = { file: ctx.file, line: ctx.line };
 };
 var renamePolicy = (body, ctx) => {
@@ -107578,23 +108062,19 @@ var renamePolicy = (body, ctx) => {
   policy.name = body.newname;
   ctx.policies.set(policyKey(policy), policy);
 };
-var nameParts = (names) => (names ?? []).map((n) => String(n?.String?.sval));
-var qualify = (parts) => keyOf(parts.length > 1 ? parts.at(-2) : DEFAULT_SCHEMA, parts.at(-1) ?? "");
-var withoutComments = (sql) => sql.replace(/--[^\n]*/g, " ").replace(/\/\*[\s\S]*?\*\//g, " ");
-function codeOf(options) {
-  const arg = options?.find((o) => o?.DefElem?.defname === "as")?.DefElem.arg;
-  return withoutComments(arg?.String?.sval ?? arg?.List?.items?.[0]?.String?.sval ?? "");
-}
 var ENABLES_RLS = /\benable\s+row\s+level\s+security\b/i;
 var onCreateFunctionStmt = (body, ctx) => {
+  if (!body.is_procedure) ctx.functions.create(body, { file: ctx.file, line: ctx.line });
   if (nameParts(body.returnType?.names).at(-1) !== "event_trigger") return;
-  const key = qualify(nameParts(body.funcname));
+  const { schema, name } = splitName(nameParts(body.funcname));
+  const key = keyOf(schema, name);
   const code = codeOf(body.options);
   if (ENABLES_RLS.test(code)) ctx.autoRlsFunctions.set(key, code);
   else ctx.autoRlsFunctions.delete(key);
 };
 function addEventTrigger(ctx, name, event, fn) {
-  const code = ctx.autoRlsFunctions.get(qualify(fn));
+  const target = splitName(fn);
+  const code = ctx.autoRlsFunctions.get(keyOf(target.schema, target.name));
   if (code !== void 0 && event === "ddl_command_end") ctx.autoRlsTriggers.set(name, code);
 }
 var onCreateEventTrigStmt = (body, ctx) => addEventTrigger(ctx, body.trigname, body.eventname, nameParts(body.funcname));
@@ -107613,28 +108093,22 @@ var onCreatePolicyStmt = (body, ctx) => {
   const roles = policyRoles(body.roles);
   const key = policyKey({ schema, table, name });
   ctx.policies.delete(key);
-  ctx.policies.set(key, {
+  const policy = {
     schema,
     table,
     name,
     command: body.cmd_name ?? "all",
     roles,
-    usingTrue: isConstTrue(body.qual),
-    checkTrue: isConstTrue(body.with_check),
+    usingTrue: false,
+    checkTrue: false,
     // The AST omits `permissive` for AS RESTRICTIVE and sets it true otherwise.
     permissive: body.permissive === true,
     at: { file: ctx.file, line: ctx.line }
-  });
+  };
+  if (body.qual) describeExpression(policy, "using", body.qual);
+  if (body.with_check) describeExpression(policy, "check", body.with_check);
+  ctx.policies.set(key, policy);
 };
-function apiRoles(grantees) {
-  const out = [];
-  for (const g of grantees ?? []) {
-    const r = g?.RoleSpec;
-    if (r?.roletype === "ROLESPEC_PUBLIC") out.push("public");
-    else if (r?.rolename === "anon" || r?.rolename === "authenticated") out.push(r.rolename);
-  }
-  return out;
-}
 function privilegesOf(privs, isGrant) {
   if (!privs) return TABLE_PRIVILEGES;
   return privs.map((p) => p?.AccessPriv).filter((p) => isGrant || !p?.cols).flatMap((p) => p?.priv_name === "all" ? TABLE_PRIVILEGES : [String(p?.priv_name)]);
@@ -107665,10 +108139,16 @@ function applyGrant(ctx, t, roles, privs, grant) {
     if (acl.grants.get(role)?.size) t.grantedTo.add(role);
     else t.grantedTo.delete(role);
   }
-  const allRevoked = (role) => TABLE_PRIVILEGES.every((p) => acl.revoked.get(role)?.has(p));
+  const isView = t.anonRevoked !== void 0;
+  const needed = isView ? ["select"] : TABLE_PRIVILEGES;
+  const allRevoked = (role) => needed.every((p) => acl.revoked.get(role)?.has(p));
   t.defaultsRevoked = acl.defaultsAtCreate || allRevoked("anon") && allRevoked("authenticated");
+  if (isView) t.anonRevoked ||= allRevoked("anon");
 }
 var onGrantStmt = (body, ctx) => {
+  if (body.objtype === "OBJECT_FUNCTION" || body.objtype === "OBJECT_ROUTINE") {
+    return ctx.functions.grant(body);
+  }
   if (body.objtype !== "OBJECT_TABLE" || !body.is_grant && body.grant_option) return;
   const roles = apiRoles(body.grantees);
   if (roles.length === 0) return;
@@ -107676,18 +108156,24 @@ var onGrantStmt = (body, ctx) => {
   let tables = [];
   if (body.targtype === "ACL_TARGET_ALL_IN_SCHEMA") {
     const schemas = new Set(objects.map((o) => o?.String?.sval));
-    tables = [...ctx.state.tables.values()].filter((t) => schemas.has(t.schema));
+    tables = [...ctx.state.tables.values(), ...ctx.views.values()].filter(
+      (t) => schemas.has(t.schema)
+    );
   } else if (body.targtype === "ACL_TARGET_OBJECT") {
-    tables = objects.map((o) => o?.RangeVar ? lookup(o.RangeVar, ctx) : void 0);
+    tables = objects.map(
+      (o) => o?.RangeVar ? lookup(o.RangeVar, ctx) ?? ctx.views.get(relationKey(o.RangeVar)) : void 0
+    );
   }
   const privs = privilegesOf(body.privileges, body.is_grant === true);
   for (const t of tables) if (t) applyGrant(ctx, t, roles, privs, body.is_grant === true);
 };
 var onAlterDefaultPrivilegesStmt = (body, ctx) => {
   const action = body.action;
+  if (action?.objtype === "OBJECT_FUNCTION" || action?.objtype === "OBJECT_ROUTINE") {
+    return ctx.functions.alterDefaults(body);
+  }
   if (action?.objtype !== "OBJECT_TABLE" || !action.is_grant && action.grant_option) return;
-  const schemaOpt = (body.options ?? []).find((o) => o?.DefElem?.defname === "schemas");
-  const schemas = schemaOpt ? (schemaOpt.DefElem.arg?.List?.items ?? []).map((i) => i?.String?.sval) : [void 0];
+  const schemas = defaultPrivilegeSchemas(body.options);
   for (const role of apiRoles(action.grantees)) {
     if (role === "public") continue;
     for (const schema of schemas) ctx.defaults.push({ schema, role, revoke: !action.is_grant });
@@ -107747,6 +108233,8 @@ var handlers = {
   CreatePolicyStmt: onCreatePolicyStmt,
   AlterPolicyStmt: onAlterPolicyStmt,
   CreateFunctionStmt: onCreateFunctionStmt,
+  AlterFunctionStmt: (body, ctx) => ctx.functions.alter(body),
+  ViewStmt: onViewStmt,
   CreateEventTrigStmt: onCreateEventTrigStmt,
   DoStmt: onDoStmt,
   GrantStmt: onGrantStmt,
@@ -107788,7 +108276,13 @@ function withoutRolledBack(statements) {
 }
 var TEST_DIR = /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)\//;
 async function extractSchema(files) {
-  const state = { tables: /* @__PURE__ */ new Map(), policies: [], buckets: [] };
+  const state = {
+    tables: /* @__PURE__ */ new Map(),
+    policies: [],
+    buckets: [],
+    views: [],
+    functions: []
+  };
   const diagnostics = [];
   const sqlFiles = files.filter((f) => f.kind === "sql" && !TEST_DIR.test(f.path)).sort(byPath);
   const acl = /* @__PURE__ */ new WeakMap();
@@ -107797,6 +108291,8 @@ async function extractSchema(files) {
   const bucketsById = /* @__PURE__ */ new Map();
   const autoRlsFunctions = /* @__PURE__ */ new Map();
   const autoRlsTriggers = /* @__PURE__ */ new Map();
+  const views = /* @__PURE__ */ new Map();
+  const functions = new FunctionCatalog();
   for (const file2 of sqlFiles) {
     let statements;
     try {
@@ -107823,11 +108319,19 @@ async function extractSchema(files) {
       policies,
       bucketsById,
       autoRlsFunctions,
-      autoRlsTriggers
+      autoRlsTriggers,
+      views,
+      functions
     };
     for (const stmt of withoutRolledBack(statements)) dispatch(stmt, ctx);
   }
   state.policies = [...policies.values()];
+  const checksCaller = functions.callerCheck();
+  state.views = [...views.values()].map(({ calls, ...view }) => ({
+    ...view,
+    checksCaller: checksCaller(calls)
+  }));
+  state.functions = functions.list();
   return { schema: state, diagnostics };
 }
 

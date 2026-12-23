@@ -69,6 +69,9 @@
         "enum": [
           "supabase/rls-disabled",
           "supabase/permissive-policy",
+          "supabase/user-metadata-policy",
+          "supabase/view-bypasses-rls",
+          "supabase/security-definer-function",
           "supabase/public-bucket",
           "supabase/service-role-in-code",
           "supabase/service-role-in-client",

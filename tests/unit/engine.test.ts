@@ -8,7 +8,7 @@ import { stubRegistry } from '../helpers/stub-registry.js';
 
 const model: ProjectModel = {
   root: '/x',
-  schema: { tables: new Map(), policies: [], buckets: [] },
+  schema: { tables: new Map(), policies: [], buckets: [], views: [], functions: [] },
   secrets: [],
   dependencies: [],
 };

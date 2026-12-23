@@ -49,16 +49,19 @@ The live demo is [OMAR424242/shiphound-demo](https://github.com/OMAR424242/shiph
 
 <!-- rules:start -->
 
-| Rule                                                                 | Default severity | What it detects                                  |
-| -------------------------------------------------------------------- | ---------------- | ------------------------------------------------ |
-| [`supabase/rls-disabled`](#supabaserls-disabled)                     | high             | Row-level security disabled on an exposed table  |
-| [`supabase/permissive-policy`](#supabasepermissive-policy)           | high             | RLS policy allows everything                     |
-| [`supabase/public-bucket`](#supabasepublic-bucket)                   | medium           | Storage bucket is public                         |
-| [`supabase/service-role-in-code`](#supabaseservice-role-in-code)     | critical         | Service-role key hard-coded in source            |
-| [`supabase/service-role-in-client`](#supabaseservice-role-in-client) | critical         | Service-role key referenced in client code       |
-| [`supabase/service-role-in-env`](#supabaseservice-role-in-env)       | critical         | Service-role key in an env file git would commit |
-| [`deps/not-found`](#depsnot-found)                                   | high             | Dependency does not exist in the registry        |
-| [`deps/recently-published`](#depsrecently-published)                 | medium           | Dependency was published very recently           |
+| Rule                                                                       | Default severity | What it detects                                      |
+| -------------------------------------------------------------------------- | ---------------- | ---------------------------------------------------- |
+| [`supabase/rls-disabled`](#supabaserls-disabled)                           | high             | Row-level security disabled on an exposed table      |
+| [`supabase/permissive-policy`](#supabasepermissive-policy)                 | high             | RLS policy allows everything                         |
+| [`supabase/user-metadata-policy`](#supabaseuser-metadata-policy)           | high             | RLS policy trusts metadata that users can edit       |
+| [`supabase/view-bypasses-rls`](#supabaseview-bypasses-rls)                 | high             | View shows rows that row-level security protects     |
+| [`supabase/security-definer-function`](#supabasesecurity-definer-function) | high             | Function anyone can call bypasses row-level security |
+| [`supabase/public-bucket`](#supabasepublic-bucket)                         | medium           | Storage bucket is public                             |
+| [`supabase/service-role-in-code`](#supabaseservice-role-in-code)           | critical         | Service-role key hard-coded in source                |
+| [`supabase/service-role-in-client`](#supabaseservice-role-in-client)       | critical         | Service-role key referenced in client code           |
+| [`supabase/service-role-in-env`](#supabaseservice-role-in-env)             | critical         | Service-role key in an env file git would commit     |
+| [`deps/not-found`](#depsnot-found)                                         | high             | Dependency does not exist in the registry            |
+| [`deps/recently-published`](#depsrecently-published)                       | medium           | Dependency was published very recently               |
 
 <!-- rules:end -->
 
@@ -78,7 +81,27 @@ The message says which case applied. Fix: `alter table <name> enable row level s
 
 ### supabase/permissive-policy
 
-A policy whose `USING` or `WITH CHECK` is the constant `true`, for `anon`, `authenticated` or `PUBLIC` (a policy with no `TO` clause applies to everyone). Policies `TO service_role` are ignored. Severity is high, or medium when the policy is for `SELECT` only, because `select using (true)` is a common, legitimate public-read pattern. Storage policies on `storage.objects` are included.
+A policy whose `USING` or `WITH CHECK` is the constant `true`, or only checks that someone is signed in (`auth.uid() is not null`, `auth.role() = 'authenticated'`), for `anon`, `authenticated` or `PUBLIC` (a policy with no `TO` clause applies to everyone). Policies `TO service_role` are ignored. Severity is high, or medium when the policy is for `SELECT` only, because `select using (true)` is a common, legitimate public-read pattern. Storage policies on `storage.objects` are included.
+
+### supabase/user-metadata-policy
+
+A policy that reads `user_metadata` from the JWT, or `raw_user_meta_data` from `auth.users`. Signed-in users can change that data on their own account, so a policy such as `(auth.jwt() -> 'user_metadata' ->> 'role') = 'admin'` lets anyone become an admin. Use `app_metadata`, which only the server can change, or a roles table that users cannot write to.
+
+### supabase/view-bypasses-rls
+
+A view in an exposed schema that reads a table protected by row-level security. Postgres runs a view with its owner's rights unless it has `security_invoker = true`, so the view shows every row. Critical when the view reads `auth.users`, otherwise high. Views built on other views are followed.
+
+Not reported: views that anon and authenticated cannot query, views whose query checks the caller (`auth.uid()` and similar), and views over tables whose own policies already let the same people read every row. `CREATE OR REPLACE VIEW` without the option turns `security_invoker` off again, and shiphound tracks that. Materialized views have no such option, so the fix for them is to revoke access.
+
+### supabase/security-definer-function
+
+A `SECURITY DEFINER` function in an exposed schema that touches tables and never checks who is calling. It skips row-level security, and Postgres lets everyone execute new functions, so anyone can call it at `/rest/v1/rpc/<name>`.
+
+- **high:** it changes data, and anyone with the public key can call it.
+- **medium:** it changes data, and only signed-in users can call it.
+- **low:** it only reads data (most of these are public on purpose), or the migrations revoke it from `PUBLIC` but not from `anon` and `authenticated`, which older Supabase projects also grant directly.
+
+Not reported: functions that use `auth.uid()`, `auth.jwt()`, `auth.role()` or `current_setting()` themselves or through a function they call, functions that take a parameter named like a token, secret, password or API key, trigger functions, and read-only functions that return a boolean (policies need to call those).
 
 ### supabase/public-bucket
 
@@ -197,7 +220,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: OMAR424242/shiphound@v0.1.1
+      - uses: OMAR424242/shiphound@v0.2.0
         with:
           fail-on: high
       - uses: github/codeql-action/upload-sarif@v4
@@ -232,6 +255,26 @@ File paths, SQL identifiers, policy names and package names come from the scanne
 - Results are cached on disk: found for 24 hours, not found for 1 hour, unverified never. Set `SHIPHOUND_CACHE_DIR` to change the location. `--offline` uses the cache only.
 - Private packages are not looked up: scopes mapped to a custom registry in the repo's `.npmrc`, requirements files that set `--index-url` or `--extra-index-url`, and non-registry specs (`git+`, `file:`, URLs, tarballs, `workspace:`).
 
+## Accuracy
+
+In December 2026, shiphound was run on 29 public Supabase projects (9,062 files), and every critical and high finding was checked by hand against the project's SQL. Those are the findings that fail a build by default.
+
+| Version | Critical and high findings | False alarms |
+| ------- | -------------------------- | ------------ |
+| 0.1.1   | 116                        | 39 (34%)     |
+| 0.2.0   | 90                         | 4 (4%)       |
+
+The 0.2.0 row includes the new rules, which added 9 of the 90. The 4 false alarms are three keys in a local setup guide, which the guide describes as public development keys, and one table created by a one-off script. Another 6 findings describe the code correctly but look intentional, such as a waitlist that anyone may join.
+
+How to read these numbers:
+
+- **They are probably flattering.** The false alarms found in this set are what 0.2.0 fixed, so it was tuned on the same projects it is measured on. Expect more on code it has not seen.
+- Two projects account for 60 of the 90 findings. 18 of the 29 projects had none.
+- They say nothing about what shiphound misses, and medium and low findings were not all checked.
+- Only the code was read. No live project was tested, so a finding means the migrations describe a hole, not that a running site has one.
+
+The projects came from a GitHub search for the `supabase` topic with at least 50 stars, not archived and under 60 MB, keeping those with SQL in `supabase/migrations` and skipping client libraries. They are not named here, because some of the findings may be real.
+
 ## How shiphound compares
 
 Supabase's Security Advisor inspects a live database, so it sees the real grants and any change made in the dashboard. shiphound inspects code in CI, before you deploy, and catches things the Advisor never sees, such as a key committed to the repository or a package that does not exist. Use both.
@@ -241,11 +284,13 @@ Supabase's Security Advisor inspects a live database, so it sees the real grants
 shiphound is a static scan, so it has blind spots. Please read these before relying on it.
 
 - Migration files are replayed in code-unit (byte-wise) path order. This matches Supabase's own fixed-width timestamp names (`20240101120000_x.sql`). Unpadded numeric prefixes such as `2_a.sql` and `10_a.sql` replay as `10_a.sql` first, so a schema built from them can be misread.
-- Grants and RLS changes inside `DO` blocks and functions (dollar-quoted bodies, including `execute '...'`) are not seen, so a table granted only that way is reported as not granted.
+- Grants and RLS changes inside `DO` blocks and functions (dollar-quoted bodies, including `execute '...'`) are not seen, so a table granted only that way is reported as not granted. The exception is an event trigger that enables RLS on every new table, which is recognized.
+- SQL files under `test`, `tests`, `__tests__`, `fixtures` and `__fixtures__` folders are not replayed, and neither is SQL inside a transaction that ends in `ROLLBACK`. One-off scripts elsewhere in the repository are treated as migrations; use `ignore` for them.
 - There is no live database. Grants or RLS made in the Supabase dashboard, and the project's Data API default (auto-grant or not), are invisible. The severity of `rls-disabled` reflects only what migrations show (see [ADR 0003](docs/decisions/0003-grant-aware-rls-severity.md)).
-- `ALTER POLICY` is not tracked: a policy created with `using (true)` and later tightened with `ALTER POLICY` is still reported (a false positive). Tables created with `SELECT INTO` are not tracked.
+- Tables created with `SELECT INTO` are not tracked.
 - Storage bucket upserts: `ON CONFLICT` clauses are not interpreted.
-- Permissive-policy detection matches only a literal constant `true` (parentheses included). `true OR ...`, `1 = 1`, `auth.role() = 'authenticated'` and similar always-permissive expressions are not detected.
+- Permissive-policy detection covers the literal `true` and the signed-in checks listed above. Other always-true expressions, such as `1 = 1` or `true OR ...`, are not detected.
+- `supabase/security-definer-function` cannot judge whether a caller check is correct, only that one exists. A function that mentions `auth.uid()` without comparing it to anything is not reported. Function bodies are matched as text, so table access built with dynamic SQL can be missed.
 - Column-level `REVOKE` is ignored, so a column grant followed by a revoke still counts as granted. This errs toward higher severity.
 - Client-side detection uses explicit signals only: the `"use client"` directive, the public env prefixes listed above, or your `clientGlobs`. A service-role reference in an unmarked client file is missed unless `clientGlobs` covers it. A `SERVICE_ROLE` mention inside a comment in a `"use client"` file is reported.
 - Secret literal detection requires a token boundary before the key. A key glued to a preceding letter, digit, `_` or `-` (for example right after a JSON-escaped `\n`, or URL-encoded `%3D`) is missed. This is a deliberate trade-off that keeps scanning linear-time (see [the bug record](docs/bugs/0001-redos-in-jwt-detection-regex.md)).

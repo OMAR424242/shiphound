@@ -7,11 +7,25 @@ import type {
   SchemaState,
   ScannedFile,
   TableInfo,
+  ViewInfo,
 } from '../core/types.js';
+import {
+  apiRoles,
+  calledFunctions,
+  codeOf,
+  DEFAULT_SCHEMA,
+  defaultPrivilegeSchemas,
+  keyOf,
+  nameParts,
+  splitName,
+  walk,
+} from './ast.js';
+import type { RangeVarLike } from './ast.js';
+import { FunctionCatalog } from './functions.js';
+import { describeExpression } from './policy-expr.js';
 import { parseSql, SqlParseError } from './pg.js';
 import type { PgStatement } from './pg.js';
 
-const DEFAULT_SCHEMA = 'public';
 const TABLE_PRIVILEGES = [
   'select',
   'insert',
@@ -41,7 +55,7 @@ interface ReplayContext {
   state: SchemaState;
   file: string;
   line: number;
-  acl: WeakMap<TableInfo, TableAcl>;
+  acl: WeakMap<Relation, TableAcl>;
   defaults: DefaultsEvent[];
   /** Live policies by policyKey, in creation order; copied to state.policies after replay. */
   policies: Map<string, PolicyInfo>;
@@ -51,20 +65,27 @@ interface ReplayContext {
   autoRlsFunctions: Map<string, string>;
   /** Live event triggers running such a function: trigger name to function body. */
   autoRlsTriggers: Map<string, string>;
+  /** Views by qualified name; copied to state.views after replay. */
+  views: Map<string, TrackedView>;
+  functions: FunctionCatalog;
+}
+
+/** Tables and views share one namespace and one kind of grant. */
+type Relation = Pick<TableInfo, 'schema' | 'grantedTo' | 'defaultsRevoked'> &
+  Partial<Pick<ViewInfo, 'anonRevoked'>>;
+
+interface TrackedView extends ViewInfo {
+  calls: Set<string>;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Handler = (body: any, ctx: ReplayContext) => void;
 
-interface RangeVarLike {
-  schemaname?: string;
-  relname?: string;
-}
-
-const keyOf = (schema: string, name: string): string => `${schema}.${name}`;
+const relationKey = (rel: RangeVarLike): string =>
+  keyOf(rel.schemaname ?? DEFAULT_SCHEMA, rel.relname ?? '');
 
 function lookup(rel: RangeVarLike, ctx: ReplayContext): TableInfo | undefined {
-  return ctx.state.tables.get(keyOf(rel.schemaname ?? DEFAULT_SCHEMA, rel.relname ?? ''));
+  return ctx.state.tables.get(relationKey(rel));
 }
 
 const policyKey = (p: Pick<PolicyInfo, 'schema' | 'table' | 'name'>): string =>
@@ -86,6 +107,13 @@ function rekey(ctx: ReplayContext, table: TableInfo, schema: string, name: strin
   ctx.state.tables.set(keyOf(schema, name), table);
 }
 
+/** True when ALTER DEFAULT PRIVILEGES has removed both API roles' automatic grants. */
+const newRelationsRevoked = (ctx: ReplayContext, schema: string): boolean =>
+  defaultRevoked(ctx, schema, 'anon') && defaultRevoked(ctx, schema, 'authenticated');
+
+const defaultRevoked = (ctx: ReplayContext, schema: string, role: ApiRole): boolean =>
+  ctx.defaults.findLast((e) => e.role === role && (e.schema ?? schema) === schema)?.revoke === true;
+
 /** An event-trigger function that filters on schema_name only covers the schemas it names. */
 const coversSchema = (body: string, schema: string): boolean =>
   !/\bschema_name\b/i.test(body) || body.includes(`'${schema}'`);
@@ -104,24 +132,92 @@ function registerTable(
     rlsEnabled: [...ctx.autoRlsTriggers.values()].some((fn) => coversSchema(fn, schema)),
     at: { file: ctx.file, line: ctx.line },
     grantedTo: new Set(),
-    defaultsRevoked: (['anon', 'authenticated'] as const).every(
-      (role) =>
-        ctx.defaults.findLast((e) => e.role === role && (e.schema ?? schema) === schema)?.revoke,
-    ),
+    defaultsRevoked: newRelationsRevoked(ctx, schema),
   });
 }
 
 const onCreateStmt: Handler = (body, ctx) => registerTable(body.relation, ctx);
 
+const isOn = (value: any): boolean =>
+  value === undefined ||
+  /^(?:true|on|yes|1)$/i.test(value.String?.sval ?? value.Integer?.ival ?? '');
+
+/** The last security_invoker value among view options, or undefined when none sets it. */
+const invokerOption = (options: any[] | undefined): boolean | undefined => {
+  const o = options?.findLast((d) => d?.DefElem?.defname === 'security_invoker');
+  return o ? isOn(o.DefElem.arg) : undefined;
+};
+
+/** Tables and views a query reads, leaving out names that refer to its own CTEs. */
+function relationsIn(query: any): string[] {
+  const ctes = new Set<string>();
+  const reads = new Set<string>();
+  walk(query, (type, body) => {
+    if (type === 'CommonTableExpr') ctes.add(body.ctename);
+  });
+  walk(query, (type, body) => {
+    if (type !== 'RangeVar' || (!body.schemaname && ctes.has(body.relname))) return;
+    reads.add(keyOf(body.schemaname ?? DEFAULT_SCHEMA, body.relname));
+  });
+  return [...reads];
+}
+
+function registerView(rel: RangeVarLike, query: any, options: any, ctx: ReplayContext): void {
+  const schema = rel.schemaname ?? DEFAULT_SCHEMA;
+  const name = rel.relname ?? '';
+  const existing = ctx.views.get(keyOf(schema, name)); // CREATE OR REPLACE keeps the grants
+  const view: TrackedView = {
+    schema,
+    name,
+    at: { file: ctx.file, line: ctx.line },
+    grantedTo: new Set(),
+    defaultsRevoked: newRelationsRevoked(ctx, schema),
+    anonRevoked: defaultRevoked(ctx, schema, 'anon'),
+    ...existing,
+    securityInvoker: invokerOption(options) ?? false,
+    materialized: false,
+    reads: relationsIn(query),
+    calls: calledFunctions(query),
+    checksCaller: false, // resolved after replay, once every helper function is known
+  };
+  if (existing) {
+    // the existing object is what the grant bookkeeping is keyed by
+    Object.assign(existing, view, { at: { file: ctx.file, line: ctx.line } });
+  } else ctx.views.set(keyOf(schema, name), view);
+}
+
+const onViewStmt: Handler = (body, ctx) => {
+  if (body.view?.relpersistence === 't') return;
+  registerView(body.view, body.query, body.options, ctx);
+};
+
 const onCreateTableAsStmt: Handler = (body, ctx) => {
+  if (body.objtype === 'OBJECT_MATVIEW' && body.into?.rel) {
+    const rel = body.into.rel;
+    registerView(rel, body.query, undefined, ctx);
+    ctx.views.get(keyOf(rel.schemaname ?? DEFAULT_SCHEMA, rel.relname))!.materialized = true;
+    return;
+  }
   if (body.objtype !== 'OBJECT_TABLE') return;
   registerTable(body.into?.rel, ctx);
 };
 
+function alterView(view: ViewInfo, body: any): void {
+  for (const cmd of body.cmds ?? []) {
+    const { subtype, def } = cmd?.AlterTableCmd ?? {};
+    const value = invokerOption(def?.List?.items);
+    if (value === undefined) continue;
+    if (subtype === 'AT_SetRelOptions') view.securityInvoker = value;
+    else if (subtype === 'AT_ResetRelOptions') view.securityInvoker = false;
+  }
+}
+
 const onAlterTableStmt: Handler = (body, ctx) => {
-  if (body.objtype !== 'OBJECT_TABLE' || !body.relation) return;
+  if (!body.relation) return;
+  const view = ctx.views.get(relationKey(body.relation));
+  if (view) return alterView(view, body);
   const table = lookup(body.relation, ctx);
-  if (!table) return;
+  if (body.objtype !== 'OBJECT_TABLE' || !table) return;
   for (const cmd of body.cmds ?? []) {
     const subtype = cmd?.AlterTableCmd?.subtype;
     if (subtype === 'AT_EnableRowSecurity') table.rlsEnabled = true;
@@ -132,6 +228,16 @@ const onAlterTableStmt: Handler = (body, ctx) => {
 const onDropStmt: Handler = (body, ctx) => {
   if (body.removeType === 'OBJECT_EVENT_TRIGGER') {
     for (const obj of body.objects ?? []) ctx.autoRlsTriggers.delete(obj?.String?.sval);
+    return;
+  }
+  if (body.removeType === 'OBJECT_FUNCTION' || body.removeType === 'OBJECT_ROUTINE') {
+    return ctx.functions.drop(body.objects);
+  }
+  if (body.removeType === 'OBJECT_VIEW' || body.removeType === 'OBJECT_MATVIEW') {
+    for (const obj of body.objects ?? []) {
+      const { schema, name } = splitName(nameParts(obj?.List?.items));
+      ctx.views.delete(keyOf(schema, name));
+    }
     return;
   }
   const isPolicy = body.removeType === 'OBJECT_POLICY';
@@ -153,21 +259,42 @@ const onDropStmt: Handler = (body, ctx) => {
   }
 };
 
+/** Renames or moves a view; false when `rel` is not a known view. */
+function moveView(
+  ctx: ReplayContext,
+  rel: RangeVarLike,
+  to: { schema?: string; name?: string },
+): boolean {
+  const view = ctx.views.get(relationKey(rel));
+  if (!view) return false;
+  ctx.views.delete(relationKey(rel));
+  Object.assign(view, to);
+  ctx.views.set(keyOf(view.schema, view.name), view);
+  return true;
+}
+
 const onRenameStmt: Handler = (body, ctx) => {
   if (body.renameType === 'OBJECT_POLICY') return renamePolicy(body, ctx);
-  if (body.renameType !== 'OBJECT_TABLE' || !body.relation || !body.newname) return;
+  if (body.renameType === 'OBJECT_FUNCTION') {
+    return ctx.functions.move(body.object, { name: body.newname });
+  }
+  if (!body.relation || !body.newname) return;
+  if (moveView(ctx, body.relation, { name: body.newname })) return;
+  if (body.renameType !== 'OBJECT_TABLE') return;
   const table = lookup(body.relation, ctx);
   if (table) rekey(ctx, table, table.schema, body.newname);
 };
 
 const onAlterObjectSchemaStmt: Handler = (body, ctx) => {
-  if (body.objectType !== 'OBJECT_TABLE' || !body.relation || !body.newschema) return;
+  if (body.objectType === 'OBJECT_FUNCTION') {
+    return ctx.functions.move(body.object, { schema: body.newschema });
+  }
+  if (!body.relation || !body.newschema) return;
+  if (moveView(ctx, body.relation, { schema: body.newschema })) return;
+  if (body.objectType !== 'OBJECT_TABLE') return;
   const table = lookup(body.relation, ctx);
   if (table) rekey(ctx, table, body.newschema, table.name);
 };
-
-/** True only for the boolean constant `true`; the parser already strips parentheses. */
-const isConstTrue = (expr: any): boolean => expr?.A_Const?.boolval?.boolval === true;
 
 /** Policy role names; [] means PUBLIC. */
 function policyRoles(roles: any[] | undefined): string[] {
@@ -185,8 +312,8 @@ const onAlterPolicyStmt: Handler = (body, ctx) => {
   const policy = ctx.policies.get(policyKeyOf(body.table, body.policy_name));
   if (!policy) return;
   if (body.roles) policy.roles = policyRoles(body.roles);
-  if (body.qual) policy.usingTrue = isConstTrue(body.qual);
-  if (body.with_check) policy.checkTrue = isConstTrue(body.with_check);
+  if (body.qual) describeExpression(policy, 'using', body.qual);
+  if (body.with_check) describeExpression(policy, 'check', body.with_check);
   policy.at = { file: ctx.file, line: ctx.line };
 };
 
@@ -199,34 +326,21 @@ const renamePolicy: Handler = (body, ctx) => {
   ctx.policies.set(policyKey(policy), policy);
 };
 
-const nameParts = (names: any[] | undefined): string[] =>
-  (names ?? []).map((n) => String(n?.String?.sval));
-
-/** Qualified key of a possibly schema-qualified object name. */
-const qualify = (parts: string[]): string =>
-  keyOf(parts.length > 1 ? parts.at(-2)! : DEFAULT_SCHEMA, parts.at(-1) ?? '');
-
-const withoutComments = (sql: string): string =>
-  sql.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
-
-/** The body text of a `$$ ... $$` function or DO block, without comments. */
-function codeOf(options: any[] | undefined): string {
-  const arg = options?.find((o) => o?.DefElem?.defname === 'as')?.DefElem.arg;
-  return withoutComments(arg?.String?.sval ?? arg?.List?.items?.[0]?.String?.sval ?? '');
-}
-
 const ENABLES_RLS = /\benable\s+row\s+level\s+security\b/i;
 
 const onCreateFunctionStmt: Handler = (body, ctx) => {
+  if (!body.is_procedure) ctx.functions.create(body, { file: ctx.file, line: ctx.line });
   if (nameParts(body.returnType?.names).at(-1) !== 'event_trigger') return;
-  const key = qualify(nameParts(body.funcname));
+  const { schema, name } = splitName(nameParts(body.funcname));
+  const key = keyOf(schema, name);
   const code = codeOf(body.options);
   if (ENABLES_RLS.test(code)) ctx.autoRlsFunctions.set(key, code);
   else ctx.autoRlsFunctions.delete(key);
 };
 
 function addEventTrigger(ctx: ReplayContext, name: string, event: string, fn: string[]): void {
-  const code = ctx.autoRlsFunctions.get(qualify(fn));
+  const target = splitName(fn);
+  const code = ctx.autoRlsFunctions.get(keyOf(target.schema, target.name));
   if (code !== undefined && event === 'ddl_command_end') ctx.autoRlsTriggers.set(name, code);
 }
 
@@ -252,30 +366,22 @@ const onCreatePolicyStmt: Handler = (body, ctx) => {
   const roles = policyRoles(body.roles);
   const key = policyKey({ schema, table, name });
   ctx.policies.delete(key); // a re-created policy moves to the end, as on replay
-  ctx.policies.set(key, {
+  const policy: PolicyInfo = {
     schema,
     table,
     name,
     command: body.cmd_name ?? 'all',
     roles,
-    usingTrue: isConstTrue(body.qual),
-    checkTrue: isConstTrue(body.with_check),
+    usingTrue: false,
+    checkTrue: false,
     // The AST omits `permissive` for AS RESTRICTIVE and sets it true otherwise.
     permissive: body.permissive === true,
     at: { file: ctx.file, line: ctx.line },
-  });
+  };
+  if (body.qual) describeExpression(policy, 'using', body.qual);
+  if (body.with_check) describeExpression(policy, 'check', body.with_check);
+  ctx.policies.set(key, policy);
 };
-
-/** The API roles among GRANT/REVOKE grantees; PUBLIC is its own role type in the AST. */
-function apiRoles(grantees: any[] | undefined): ApiRole[] {
-  const out: ApiRole[] = [];
-  for (const g of grantees ?? []) {
-    const r = g?.RoleSpec;
-    if (r?.roletype === 'ROLESPEC_PUBLIC') out.push('public');
-    else if (r?.rolename === 'anon' || r?.rolename === 'authenticated') out.push(r.rolename);
-  }
-  return out;
-}
 
 /** Privilege names; ALL (no list) expands to every table privilege. */
 function privilegesOf(privs: any[] | undefined, isGrant: boolean): string[] {
@@ -286,7 +392,7 @@ function privilegesOf(privs: any[] | undefined, isGrant: boolean): string[] {
     .flatMap((p) => (p?.priv_name === 'all' ? TABLE_PRIVILEGES : [String(p?.priv_name)]));
 }
 
-function aclOf(ctx: ReplayContext, table: TableInfo): TableAcl {
+function aclOf(ctx: ReplayContext, table: Relation): TableAcl {
   let acl = ctx.acl.get(table);
   if (!acl) {
     acl = { defaultsAtCreate: table.defaultsRevoked, grants: new Map(), revoked: new Map() };
@@ -303,7 +409,7 @@ const addAll = (m: Map<ApiRole, Set<string>>, role: ApiRole, privs: string[]): v
 
 function applyGrant(
   ctx: ReplayContext,
-  t: TableInfo,
+  t: Relation,
   roles: ApiRole[],
   privs: string[],
   grant: boolean,
@@ -320,22 +426,31 @@ function applyGrant(
     if (acl.grants.get(role)?.size) t.grantedTo.add(role);
     else t.grantedTo.delete(role);
   }
-  const allRevoked = (role: ApiRole): boolean =>
-    TABLE_PRIVILEGES.every((p) => acl.revoked.get(role)?.has(p));
+  const isView = t.anonRevoked !== undefined;
+  const needed = isView ? ['select'] : TABLE_PRIVILEGES; // a view is about reading
+  const allRevoked = (role: ApiRole): boolean => needed.every((p) => acl.revoked.get(role)?.has(p));
   t.defaultsRevoked = acl.defaultsAtCreate || (allRevoked('anon') && allRevoked('authenticated'));
+  if (isView) t.anonRevoked ||= allRevoked('anon');
 }
 
 const onGrantStmt: Handler = (body, ctx) => {
+  if (body.objtype === 'OBJECT_FUNCTION' || body.objtype === 'OBJECT_ROUTINE') {
+    return ctx.functions.grant(body);
+  }
   if (body.objtype !== 'OBJECT_TABLE' || (!body.is_grant && body.grant_option)) return;
   const roles = apiRoles(body.grantees);
   if (roles.length === 0) return;
   const objects: any[] = body.objects ?? [];
-  let tables: (TableInfo | undefined)[] = [];
+  let tables: (Relation | undefined)[] = [];
   if (body.targtype === 'ACL_TARGET_ALL_IN_SCHEMA') {
     const schemas = new Set(objects.map((o) => o?.String?.sval));
-    tables = [...ctx.state.tables.values()].filter((t) => schemas.has(t.schema));
+    tables = [...ctx.state.tables.values(), ...ctx.views.values()].filter((t) =>
+      schemas.has(t.schema),
+    );
   } else if (body.targtype === 'ACL_TARGET_OBJECT') {
-    tables = objects.map((o) => (o?.RangeVar ? lookup(o.RangeVar, ctx) : undefined));
+    tables = objects.map((o) =>
+      o?.RangeVar ? (lookup(o.RangeVar, ctx) ?? ctx.views.get(relationKey(o.RangeVar))) : undefined,
+    );
   }
   const privs = privilegesOf(body.privileges, body.is_grant === true);
   for (const t of tables) if (t) applyGrant(ctx, t, roles, privs, body.is_grant === true);
@@ -343,11 +458,11 @@ const onGrantStmt: Handler = (body, ctx) => {
 
 const onAlterDefaultPrivilegesStmt: Handler = (body, ctx) => {
   const action = body.action;
+  if (action?.objtype === 'OBJECT_FUNCTION' || action?.objtype === 'OBJECT_ROUTINE') {
+    return ctx.functions.alterDefaults(body);
+  }
   if (action?.objtype !== 'OBJECT_TABLE' || (!action.is_grant && action.grant_option)) return;
-  const schemaOpt = (body.options ?? []).find((o: any) => o?.DefElem?.defname === 'schemas');
-  const schemas: (string | undefined)[] = schemaOpt
-    ? (schemaOpt.DefElem.arg?.List?.items ?? []).map((i: any) => i?.String?.sval)
-    : [undefined];
+  const schemas = defaultPrivilegeSchemas(body.options);
   for (const role of apiRoles(action.grantees)) {
     if (role === 'public') continue;
     for (const schema of schemas) ctx.defaults.push({ schema, role, revoke: !action.is_grant });
@@ -418,6 +533,8 @@ const handlers: Record<string, Handler> = {
   CreatePolicyStmt: onCreatePolicyStmt,
   AlterPolicyStmt: onAlterPolicyStmt,
   CreateFunctionStmt: onCreateFunctionStmt,
+  AlterFunctionStmt: (body, ctx) => ctx.functions.alter(body),
+  ViewStmt: onViewStmt,
   CreateEventTrigStmt: onCreateEventTrigStmt,
   DoStmt: onDoStmt,
   GrantStmt: onGrantStmt,
@@ -472,15 +589,23 @@ const TEST_DIR = /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)\//;
 export async function extractSchema(
   files: ScannedFile[],
 ): Promise<{ schema: SchemaState; diagnostics: Finding[] }> {
-  const state: SchemaState = { tables: new Map(), policies: [], buckets: [] };
+  const state: SchemaState = {
+    tables: new Map(),
+    policies: [],
+    buckets: [],
+    views: [],
+    functions: [],
+  };
   const diagnostics: Finding[] = [];
   const sqlFiles = files.filter((f) => f.kind === 'sql' && !TEST_DIR.test(f.path)).sort(byPath);
-  const acl = new WeakMap<TableInfo, TableAcl>();
+  const acl = new WeakMap<Relation, TableAcl>();
   const defaults: DefaultsEvent[] = [];
   const policies = new Map<string, PolicyInfo>();
   const bucketsById = new Map<string, BucketInfo>();
   const autoRlsFunctions = new Map<string, string>();
   const autoRlsTriggers = new Map<string, string>();
+  const views = new Map<string, TrackedView>();
+  const functions = new FunctionCatalog();
 
   for (const file of sqlFiles) {
     let statements: PgStatement[];
@@ -509,9 +634,17 @@ export async function extractSchema(
       bucketsById,
       autoRlsFunctions,
       autoRlsTriggers,
+      views,
+      functions,
     };
     for (const stmt of withoutRolledBack(statements)) dispatch(stmt, ctx);
   }
   state.policies = [...policies.values()];
+  const checksCaller = functions.callerCheck();
+  state.views = [...views.values()].map(({ calls, ...view }) => ({
+    ...view,
+    checksCaller: checksCaller(calls),
+  }));
+  state.functions = functions.list();
   return { schema: state, diagnostics };
 }

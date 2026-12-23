@@ -26,7 +26,7 @@ const REDACTED = 'eyJhbG…[redacted]';
 function modelOf(...secrets: SecretCandidate[]): ProjectModel {
   return {
     root: '/x',
-    schema: { tables: new Map(), policies: [], buckets: [] },
+    schema: { tables: new Map(), policies: [], buckets: [], views: [], functions: [] },
     secrets,
     dependencies: [],
   };

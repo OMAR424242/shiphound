@@ -26,6 +26,8 @@ function modelOf(...tables: TableInfo[]): ProjectModel {
       tables: new Map(tables.map((t) => [`${t.schema}.${t.name}`, t])),
       policies: [],
       buckets: [],
+      views: [],
+      functions: [],
     },
     secrets: [],
     dependencies: [],
@@ -170,6 +172,8 @@ describe('supabase/rls-disabled', () => {
         ]),
         policies: [],
         buckets: [],
+        views: [],
+        functions: [],
       },
     };
     const found = await runRules([rlsDisabled], model, ctx({ exposedSchemas: ['a', 'a.b'] }));
