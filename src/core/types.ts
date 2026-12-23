@@ -59,6 +59,7 @@ export interface SecretCandidate {
   at: Location;
   redacted: string;
   variable?: string;
+  localDemo?: true; // the public key shared by every local Supabase stack
 }
 export interface Dependency {
   ecosystem: 'npm' | 'pypi';

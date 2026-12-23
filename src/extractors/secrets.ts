@@ -1,3 +1,4 @@
+import { createHash, createHmac } from 'node:crypto';
 import picomatch from 'picomatch';
 import type { Config } from '../core/config.js';
 import { redact } from '../core/redact.js';
@@ -64,15 +65,39 @@ function isServiceRoleJwt(jwt: string): boolean {
   }
 }
 
+// The Supabase CLI gives every local stack the same keys. The JWTs are signed with this
+// published default secret; the newer opaque key is recognised by its SHA-256.
+const LOCAL_JWT_SECRET = 'super-secret-jwt-token-with-at-least-32-characters-long';
+const LOCAL_SECRET_KEY_SHA256 = 'c85debb55f2f204d868cc1552c42faa143b4c675f61363ab040dd50b5b5304cd';
+
+/** True for a key that only opens a local stack, so finding it is not a leak. */
+function isLocalDemoKey(key: string): boolean {
+  if (!key.startsWith('eyJ')) {
+    return createHash('sha256').update(key).digest('hex') === LOCAL_SECRET_KEY_SHA256;
+  }
+  const dot = key.lastIndexOf('.');
+  const expected = createHmac('sha256', LOCAL_JWT_SECRET).update(key.slice(0, dot));
+  return key.slice(dot + 1) === expected.digest('base64url');
+}
+
+interface Credential {
+  offset: number;
+  redacted: string;
+  localDemo?: true;
+}
+
 /** Redacted service-role credentials in `text`, with their offsets. Raw values stay local. */
-function findCredentials(text: string): { offset: number; redacted: string }[] {
-  const hits: { offset: number; redacted: string }[] = [];
-  for (const m of text.matchAll(JWT)) {
-    if (isServiceRoleJwt(m[0])) hits.push({ offset: m.index, redacted: redact(m[0]) });
-  }
-  for (const m of text.matchAll(SECRET_KEY)) {
-    hits.push({ offset: m.index, redacted: redact(m[0]) });
-  }
+function findCredentials(text: string): Credential[] {
+  const hits: Credential[] = [];
+  const add = (m: RegExpExecArray): void => {
+    hits.push({
+      offset: m.index,
+      redacted: redact(m[0]),
+      ...(isLocalDemoKey(m[0]) && { localDemo: true as const }),
+    });
+  };
+  for (const m of text.matchAll(JWT)) if (isServiceRoleJwt(m[0])) add(m);
+  for (const m of text.matchAll(SECRET_KEY)) add(m);
   return hits.sort((a, b) => a.offset - b.offset);
 }
 
@@ -171,6 +196,7 @@ function envLiterals(file: ScannedFile): SecretCandidate[] {
         at: { file: file.path, line: idx + 1 },
         redacted: hit.redacted,
         variable: m[1],
+        ...(hit.localDemo && { localDemo: true as const }),
       });
     }
   });
@@ -193,8 +219,8 @@ export function extractSecrets(files: ScannedFile[], config: Config): SecretCand
     if (!templateEnv && !LITERAL_KINDS.has(file.kind)) continue;
 
     const hits: { offset: number; candidate: Omit<SecretCandidate, 'at'> }[] = [];
-    for (const c of findCredentials(file.text)) {
-      hits.push({ offset: c.offset, candidate: { kind: 'code-literal', redacted: c.redacted } });
+    for (const { offset, ...credential } of findCredentials(file.text)) {
+      hits.push({ offset, candidate: { kind: 'code-literal', ...credential } });
     }
 
     if (file.kind === 'source') {

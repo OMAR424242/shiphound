@@ -47,6 +47,10 @@ interface ReplayContext {
   policies: Map<string, PolicyInfo>;
   /** Index into state.buckets by bucket id. */
   bucketsById: Map<string, BucketInfo>;
+  /** Body of each event-trigger function that enables RLS, by qualified name. */
+  autoRlsFunctions: Map<string, string>;
+  /** Live event triggers running such a function: trigger name to function body. */
+  autoRlsTriggers: Map<string, string>;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -82,6 +86,10 @@ function rekey(ctx: ReplayContext, table: TableInfo, schema: string, name: strin
   ctx.state.tables.set(keyOf(schema, name), table);
 }
 
+/** An event-trigger function that filters on schema_name only covers the schemas it names. */
+const coversSchema = (body: string, schema: string): boolean =>
+  !/\bschema_name\b/i.test(body) || body.includes(`'${schema}'`);
+
 function registerTable(
   rel: (RangeVarLike & { relpersistence?: string }) | undefined,
   ctx: ReplayContext,
@@ -93,7 +101,7 @@ function registerTable(
   ctx.state.tables.set(key, {
     schema,
     name: rel.relname,
-    rlsEnabled: false,
+    rlsEnabled: [...ctx.autoRlsTriggers.values()].some((fn) => coversSchema(fn, schema)),
     at: { file: ctx.file, line: ctx.line },
     grantedTo: new Set(),
     defaultsRevoked: (['anon', 'authenticated'] as const).every(
@@ -122,6 +130,10 @@ const onAlterTableStmt: Handler = (body, ctx) => {
 };
 
 const onDropStmt: Handler = (body, ctx) => {
+  if (body.removeType === 'OBJECT_EVENT_TRIGGER') {
+    for (const obj of body.objects ?? []) ctx.autoRlsTriggers.delete(obj?.String?.sval);
+    return;
+  }
   const isPolicy = body.removeType === 'OBJECT_POLICY';
   if (body.removeType !== 'OBJECT_TABLE' && !isPolicy) return;
   for (const obj of body.objects ?? []) {
@@ -142,6 +154,7 @@ const onDropStmt: Handler = (body, ctx) => {
 };
 
 const onRenameStmt: Handler = (body, ctx) => {
+  if (body.renameType === 'OBJECT_POLICY') return renamePolicy(body, ctx);
   if (body.renameType !== 'OBJECT_TABLE' || !body.relation || !body.newname) return;
   const table = lookup(body.relation, ctx);
   if (table) rekey(ctx, table, table.schema, body.newname);
@@ -156,15 +169,87 @@ const onAlterObjectSchemaStmt: Handler = (body, ctx) => {
 /** True only for the boolean constant `true`; the parser already strips parentheses. */
 const isConstTrue = (expr: any): boolean => expr?.A_Const?.boolval?.boolval === true;
 
+/** Policy role names; [] means PUBLIC. */
+function policyRoles(roles: any[] | undefined): string[] {
+  const specs: any[] = (roles ?? []).map((r: any) => r?.RoleSpec);
+  return specs.some((r) => r?.roletype === 'ROLESPEC_PUBLIC')
+    ? []
+    : specs.map((r) => r?.rolename ?? String(r?.roletype).replace('ROLESPEC_', '').toLowerCase());
+}
+
+const policyKeyOf = (rel: RangeVarLike | undefined, name: string): string =>
+  policyKey({ schema: rel?.schemaname ?? DEFAULT_SCHEMA, table: rel?.relname ?? '', name });
+
+/** ALTER POLICY changes only the clauses it names; the command and permissiveness are fixed. */
+const onAlterPolicyStmt: Handler = (body, ctx) => {
+  const policy = ctx.policies.get(policyKeyOf(body.table, body.policy_name));
+  if (!policy) return;
+  if (body.roles) policy.roles = policyRoles(body.roles);
+  if (body.qual) policy.usingTrue = isConstTrue(body.qual);
+  if (body.with_check) policy.checkTrue = isConstTrue(body.with_check);
+  policy.at = { file: ctx.file, line: ctx.line };
+};
+
+const renamePolicy: Handler = (body, ctx) => {
+  const key = policyKeyOf(body.relation, body.subname);
+  const policy = ctx.policies.get(key);
+  if (!policy) return;
+  ctx.policies.delete(key);
+  policy.name = body.newname;
+  ctx.policies.set(policyKey(policy), policy);
+};
+
+const nameParts = (names: any[] | undefined): string[] =>
+  (names ?? []).map((n) => String(n?.String?.sval));
+
+/** Qualified key of a possibly schema-qualified object name. */
+const qualify = (parts: string[]): string =>
+  keyOf(parts.length > 1 ? parts.at(-2)! : DEFAULT_SCHEMA, parts.at(-1) ?? '');
+
+const withoutComments = (sql: string): string =>
+  sql.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
+
+/** The body text of a `$$ ... $$` function or DO block, without comments. */
+function codeOf(options: any[] | undefined): string {
+  const arg = options?.find((o) => o?.DefElem?.defname === 'as')?.DefElem.arg;
+  return withoutComments(arg?.String?.sval ?? arg?.List?.items?.[0]?.String?.sval ?? '');
+}
+
+const ENABLES_RLS = /\benable\s+row\s+level\s+security\b/i;
+
+const onCreateFunctionStmt: Handler = (body, ctx) => {
+  if (nameParts(body.returnType?.names).at(-1) !== 'event_trigger') return;
+  const key = qualify(nameParts(body.funcname));
+  const code = codeOf(body.options);
+  if (ENABLES_RLS.test(code)) ctx.autoRlsFunctions.set(key, code);
+  else ctx.autoRlsFunctions.delete(key);
+};
+
+function addEventTrigger(ctx: ReplayContext, name: string, event: string, fn: string[]): void {
+  const code = ctx.autoRlsFunctions.get(qualify(fn));
+  if (code !== undefined && event === 'ddl_command_end') ctx.autoRlsTriggers.set(name, code);
+}
+
+const onCreateEventTrigStmt: Handler = (body, ctx) =>
+  addEventTrigger(ctx, body.trigname, body.eventname, nameParts(body.funcname));
+
+const EVENT_TRIGGER_DDL =
+  /\bcreate\s+event\s+trigger\s+("?\w+"?)\s+on\s+(\w+)\b[^;]*?\bexecute\s+(?:function|procedure)\s+([\w."]+)/gi;
+
+/** Event triggers have no IF NOT EXISTS, so migrations usually create them in a DO block. */
+const onDoStmt: Handler = (body, ctx) => {
+  for (const [, name, event, fn] of codeOf(body.args).matchAll(EVENT_TRIGGER_DDL)) {
+    const bare = (s: string): string => s.replaceAll('"', '');
+    addEventTrigger(ctx, bare(name!), event!.toLowerCase(), bare(fn!).split('.'));
+  }
+};
+
 const onCreatePolicyStmt: Handler = (body, ctx) => {
   const schema: string = body.table?.schemaname ?? DEFAULT_SCHEMA;
   const table: string | undefined = body.table?.relname;
   const name: string | undefined = body.policy_name;
   if (!table || !name) return;
-  const specs: any[] = (body.roles ?? []).map((r: any) => r?.RoleSpec);
-  const roles = specs.some((r) => r?.roletype === 'ROLESPEC_PUBLIC')
-    ? []
-    : specs.map((r) => r?.rolename ?? String(r?.roletype).replace('ROLESPEC_', '').toLowerCase());
+  const roles = policyRoles(body.roles);
   const key = policyKey({ schema, table, name });
   ctx.policies.delete(key); // a re-created policy moves to the end, as on replay
   ctx.policies.set(key, {
@@ -331,6 +416,10 @@ const handlers: Record<string, Handler> = {
   RenameStmt: onRenameStmt,
   AlterObjectSchemaStmt: onAlterObjectSchemaStmt,
   CreatePolicyStmt: onCreatePolicyStmt,
+  AlterPolicyStmt: onAlterPolicyStmt,
+  CreateFunctionStmt: onCreateFunctionStmt,
+  CreateEventTrigStmt: onCreateEventTrigStmt,
+  DoStmt: onDoStmt,
   GrantStmt: onGrantStmt,
   AlterDefaultPrivilegesStmt: onAlterDefaultPrivilegesStmt,
   InsertStmt: onInsertStmt,
@@ -349,21 +438,54 @@ function dispatch(stmt: PgStatement, ctx: ReplayContext): void {
 const byPath = (a: ScannedFile, b: ScannedFile): number =>
   a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 
+const PSQL_COMMAND = /^\\[a-z!?].*$/gim;
+
+/** Parses SQL, retrying without psql meta-commands (`\\set`, `\\c`), which are not SQL. */
+async function parseScript(sql: string): Promise<PgStatement[]> {
+  try {
+    return await parseSql(sql);
+  } catch (err) {
+    const plain = sql.replace(PSQL_COMMAND, ''); // newlines stay, so line numbers do too
+    if (!(err instanceof SqlParseError) || plain === sql) throw err;
+    return parseSql(plain);
+  }
+}
+
+/** Drops statements inside a transaction that ends in ROLLBACK: they change nothing. */
+function withoutRolledBack(statements: PgStatement[]): PgStatement[] {
+  const kept: PgStatement[] = [];
+  let open: PgStatement[] = [];
+  for (const stmt of statements) {
+    const kind: string | undefined = stmt.node['TransactionStmt']?.kind;
+    if (kind === 'TRANS_STMT_ROLLBACK') open = [];
+    else if (kind === 'TRANS_STMT_BEGIN' || kind === 'TRANS_STMT_COMMIT') {
+      kept.push(...open);
+      open = [];
+    } else if (kind === undefined) open.push(stmt);
+  }
+  return [...kept, ...open];
+}
+
+/** Directories whose SQL sets up tests; it never describes the deployed schema. */
+const TEST_DIR = /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)\//;
+
 export async function extractSchema(
   files: ScannedFile[],
 ): Promise<{ schema: SchemaState; diagnostics: Finding[] }> {
   const state: SchemaState = { tables: new Map(), policies: [], buckets: [] };
   const diagnostics: Finding[] = [];
-  const sqlFiles = files.filter((f) => f.kind === 'sql').sort(byPath);
+  const sqlFiles = files.filter((f) => f.kind === 'sql' && !TEST_DIR.test(f.path)).sort(byPath);
   const acl = new WeakMap<TableInfo, TableAcl>();
   const defaults: DefaultsEvent[] = [];
   const policies = new Map<string, PolicyInfo>();
   const bucketsById = new Map<string, BucketInfo>();
+  const autoRlsFunctions = new Map<string, string>();
+  const autoRlsTriggers = new Map<string, string>();
 
   for (const file of sqlFiles) {
     let statements: PgStatement[];
     try {
-      statements = await parseSql(file.text);
+      statements = await parseScript(file.text);
     } catch (err) {
       if (!(err instanceof SqlParseError)) throw err;
       diagnostics.push({
@@ -385,8 +507,10 @@ export async function extractSchema(
       defaults,
       policies,
       bucketsById,
+      autoRlsFunctions,
+      autoRlsTriggers,
     };
-    for (const stmt of statements) dispatch(stmt, ctx);
+    for (const stmt of withoutRolledBack(statements)) dispatch(stmt, ctx);
   }
   state.policies = [...policies.values()];
   return { schema: state, diagnostics };

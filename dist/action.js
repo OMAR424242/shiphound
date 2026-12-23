@@ -105881,6 +105881,8 @@ var rlsDisabled = {
 };
 
 // src/rules/supabase/service-role-shared.ts
+var DEMO_MESSAGE = "This is the public demo service-role key that every local Supabase install shares. It is harmless locally and opens no hosted project.";
+var DEMO_HINT = "Nothing to change for local development. If you self-host Supabase, generate your own JWT secret and keys before deploying.";
 function secretFindings(ruleId, kind, model, describe5, hint) {
   const seen = /* @__PURE__ */ new Map();
   const findings = [];
@@ -105891,12 +105893,12 @@ function secretFindings(ruleId, kind, model, describe5, hint) {
     seen.set(group, n + 1);
     findings.push({
       ruleId,
-      severity: "critical",
-      message: describe5(c),
+      severity: c.localDemo ? "low" : "critical",
+      message: c.localDemo ? DEMO_MESSAGE : describe5(c),
       file: c.at.file,
       line: c.at.line,
       fingerprint: fingerprint(ruleId, c.at.file, `${kind}\0${c.variable ?? ""}\0${n}`),
-      hint
+      hint: c.localDemo ? DEMO_HINT : hint
     });
   }
   return findings;
@@ -107488,6 +107490,7 @@ function rekey(ctx, table, schema, name) {
   table.name = name;
   ctx.state.tables.set(keyOf(schema, name), table);
 }
+var coversSchema = (body, schema) => !/\bschema_name\b/i.test(body) || body.includes(`'${schema}'`);
 function registerTable(rel, ctx) {
   if (!rel?.relname || rel.relpersistence === "t") return;
   const schema = rel.schemaname ?? DEFAULT_SCHEMA;
@@ -107496,7 +107499,7 @@ function registerTable(rel, ctx) {
   ctx.state.tables.set(key, {
     schema,
     name: rel.relname,
-    rlsEnabled: false,
+    rlsEnabled: [...ctx.autoRlsTriggers.values()].some((fn) => coversSchema(fn, schema)),
     at: { file: ctx.file, line: ctx.line },
     grantedTo: /* @__PURE__ */ new Set(),
     defaultsRevoked: ["anon", "authenticated"].every(
@@ -107520,6 +107523,10 @@ var onAlterTableStmt = (body, ctx) => {
   }
 };
 var onDropStmt = (body, ctx) => {
+  if (body.removeType === "OBJECT_EVENT_TRIGGER") {
+    for (const obj of body.objects ?? []) ctx.autoRlsTriggers.delete(obj?.String?.sval);
+    return;
+  }
   const isPolicy = body.removeType === "OBJECT_POLICY";
   if (body.removeType !== "OBJECT_TABLE" && !isPolicy) return;
   for (const obj of body.objects ?? []) {
@@ -107539,6 +107546,7 @@ var onDropStmt = (body, ctx) => {
   }
 };
 var onRenameStmt = (body, ctx) => {
+  if (body.renameType === "OBJECT_POLICY") return renamePolicy(body, ctx);
   if (body.renameType !== "OBJECT_TABLE" || !body.relation || !body.newname) return;
   const table = lookup(body.relation, ctx);
   if (table) rekey(ctx, table, table.schema, body.newname);
@@ -107549,13 +107557,60 @@ var onAlterObjectSchemaStmt = (body, ctx) => {
   if (table) rekey(ctx, table, body.newschema, table.name);
 };
 var isConstTrue = (expr) => expr?.A_Const?.boolval?.boolval === true;
+function policyRoles(roles) {
+  const specs = (roles ?? []).map((r) => r?.RoleSpec);
+  return specs.some((r) => r?.roletype === "ROLESPEC_PUBLIC") ? [] : specs.map((r) => r?.rolename ?? String(r?.roletype).replace("ROLESPEC_", "").toLowerCase());
+}
+var policyKeyOf = (rel, name) => policyKey({ schema: rel?.schemaname ?? DEFAULT_SCHEMA, table: rel?.relname ?? "", name });
+var onAlterPolicyStmt = (body, ctx) => {
+  const policy = ctx.policies.get(policyKeyOf(body.table, body.policy_name));
+  if (!policy) return;
+  if (body.roles) policy.roles = policyRoles(body.roles);
+  if (body.qual) policy.usingTrue = isConstTrue(body.qual);
+  if (body.with_check) policy.checkTrue = isConstTrue(body.with_check);
+  policy.at = { file: ctx.file, line: ctx.line };
+};
+var renamePolicy = (body, ctx) => {
+  const key = policyKeyOf(body.relation, body.subname);
+  const policy = ctx.policies.get(key);
+  if (!policy) return;
+  ctx.policies.delete(key);
+  policy.name = body.newname;
+  ctx.policies.set(policyKey(policy), policy);
+};
+var nameParts = (names) => (names ?? []).map((n) => String(n?.String?.sval));
+var qualify = (parts) => keyOf(parts.length > 1 ? parts.at(-2) : DEFAULT_SCHEMA, parts.at(-1) ?? "");
+var withoutComments = (sql) => sql.replace(/--[^\n]*/g, " ").replace(/\/\*[\s\S]*?\*\//g, " ");
+function codeOf(options) {
+  const arg = options?.find((o) => o?.DefElem?.defname === "as")?.DefElem.arg;
+  return withoutComments(arg?.String?.sval ?? arg?.List?.items?.[0]?.String?.sval ?? "");
+}
+var ENABLES_RLS = /\benable\s+row\s+level\s+security\b/i;
+var onCreateFunctionStmt = (body, ctx) => {
+  if (nameParts(body.returnType?.names).at(-1) !== "event_trigger") return;
+  const key = qualify(nameParts(body.funcname));
+  const code = codeOf(body.options);
+  if (ENABLES_RLS.test(code)) ctx.autoRlsFunctions.set(key, code);
+  else ctx.autoRlsFunctions.delete(key);
+};
+function addEventTrigger(ctx, name, event, fn) {
+  const code = ctx.autoRlsFunctions.get(qualify(fn));
+  if (code !== void 0 && event === "ddl_command_end") ctx.autoRlsTriggers.set(name, code);
+}
+var onCreateEventTrigStmt = (body, ctx) => addEventTrigger(ctx, body.trigname, body.eventname, nameParts(body.funcname));
+var EVENT_TRIGGER_DDL = /\bcreate\s+event\s+trigger\s+("?\w+"?)\s+on\s+(\w+)\b[^;]*?\bexecute\s+(?:function|procedure)\s+([\w."]+)/gi;
+var onDoStmt = (body, ctx) => {
+  for (const [, name, event, fn] of codeOf(body.args).matchAll(EVENT_TRIGGER_DDL)) {
+    const bare = (s) => s.replaceAll('"', "");
+    addEventTrigger(ctx, bare(name), event.toLowerCase(), bare(fn).split("."));
+  }
+};
 var onCreatePolicyStmt = (body, ctx) => {
   const schema = body.table?.schemaname ?? DEFAULT_SCHEMA;
   const table = body.table?.relname;
   const name = body.policy_name;
   if (!table || !name) return;
-  const specs = (body.roles ?? []).map((r) => r?.RoleSpec);
-  const roles = specs.some((r) => r?.roletype === "ROLESPEC_PUBLIC") ? [] : specs.map((r) => r?.rolename ?? String(r?.roletype).replace("ROLESPEC_", "").toLowerCase());
+  const roles = policyRoles(body.roles);
   const key = policyKey({ schema, table, name });
   ctx.policies.delete(key);
   ctx.policies.set(key, {
@@ -107690,6 +107745,10 @@ var handlers = {
   RenameStmt: onRenameStmt,
   AlterObjectSchemaStmt: onAlterObjectSchemaStmt,
   CreatePolicyStmt: onCreatePolicyStmt,
+  AlterPolicyStmt: onAlterPolicyStmt,
+  CreateFunctionStmt: onCreateFunctionStmt,
+  CreateEventTrigStmt: onCreateEventTrigStmt,
+  DoStmt: onDoStmt,
   GrantStmt: onGrantStmt,
   AlterDefaultPrivilegesStmt: onAlterDefaultPrivilegesStmt,
   InsertStmt: onInsertStmt,
@@ -107704,18 +107763,44 @@ function dispatch(stmt, ctx) {
   handler(stmt.node[type], ctx);
 }
 var byPath = (a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+var PSQL_COMMAND = /^\\[a-z!?].*$/gim;
+async function parseScript(sql) {
+  try {
+    return await parseSql(sql);
+  } catch (err) {
+    const plain = sql.replace(PSQL_COMMAND, "");
+    if (!(err instanceof SqlParseError) || plain === sql) throw err;
+    return parseSql(plain);
+  }
+}
+function withoutRolledBack(statements) {
+  const kept = [];
+  let open3 = [];
+  for (const stmt of statements) {
+    const kind = stmt.node["TransactionStmt"]?.kind;
+    if (kind === "TRANS_STMT_ROLLBACK") open3 = [];
+    else if (kind === "TRANS_STMT_BEGIN" || kind === "TRANS_STMT_COMMIT") {
+      kept.push(...open3);
+      open3 = [];
+    } else if (kind === void 0) open3.push(stmt);
+  }
+  return [...kept, ...open3];
+}
+var TEST_DIR = /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)\//;
 async function extractSchema(files) {
   const state = { tables: /* @__PURE__ */ new Map(), policies: [], buckets: [] };
   const diagnostics = [];
-  const sqlFiles = files.filter((f) => f.kind === "sql").sort(byPath);
+  const sqlFiles = files.filter((f) => f.kind === "sql" && !TEST_DIR.test(f.path)).sort(byPath);
   const acl = /* @__PURE__ */ new WeakMap();
   const defaults2 = [];
   const policies = /* @__PURE__ */ new Map();
   const bucketsById = /* @__PURE__ */ new Map();
+  const autoRlsFunctions = /* @__PURE__ */ new Map();
+  const autoRlsTriggers = /* @__PURE__ */ new Map();
   for (const file2 of sqlFiles) {
     let statements;
     try {
-      statements = await parseSql(file2.text);
+      statements = await parseScript(file2.text);
     } catch (err) {
       if (!(err instanceof SqlParseError)) throw err;
       diagnostics.push({
@@ -107736,9 +107821,11 @@ async function extractSchema(files) {
       acl,
       defaults: defaults2,
       policies,
-      bucketsById
+      bucketsById,
+      autoRlsFunctions,
+      autoRlsTriggers
     };
-    for (const stmt of statements) dispatch(stmt, ctx);
+    for (const stmt of withoutRolledBack(statements)) dispatch(stmt, ctx);
   }
   state.policies = [...policies.values()];
   return { schema: state, diagnostics };
@@ -107746,6 +107833,7 @@ async function extractSchema(files) {
 
 // src/extractors/secrets.ts
 var import_picomatch2 = __toESM(require_picomatch2(), 1);
+import { createHash as createHash2, createHmac } from "node:crypto";
 
 // src/core/redact.ts
 function redact(value) {
@@ -107797,14 +107885,27 @@ function isServiceRoleJwt(jwt2) {
     return false;
   }
 }
+var LOCAL_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long";
+var LOCAL_SECRET_KEY_SHA256 = "c85debb55f2f204d868cc1552c42faa143b4c675f61363ab040dd50b5b5304cd";
+function isLocalDemoKey(key) {
+  if (!key.startsWith("eyJ")) {
+    return createHash2("sha256").update(key).digest("hex") === LOCAL_SECRET_KEY_SHA256;
+  }
+  const dot = key.lastIndexOf(".");
+  const expected = createHmac("sha256", LOCAL_JWT_SECRET).update(key.slice(0, dot));
+  return key.slice(dot + 1) === expected.digest("base64url");
+}
 function findCredentials(text) {
   const hits = [];
-  for (const m of text.matchAll(JWT)) {
-    if (isServiceRoleJwt(m[0])) hits.push({ offset: m.index, redacted: redact(m[0]) });
-  }
-  for (const m of text.matchAll(SECRET_KEY)) {
-    hits.push({ offset: m.index, redacted: redact(m[0]) });
-  }
+  const add = (m) => {
+    hits.push({
+      offset: m.index,
+      redacted: redact(m[0]),
+      ...isLocalDemoKey(m[0]) && { localDemo: true }
+    });
+  };
+  for (const m of text.matchAll(JWT)) if (isServiceRoleJwt(m[0])) add(m);
+  for (const m of text.matchAll(SECRET_KEY)) add(m);
   return hits.sort((a, b) => a.offset - b.offset);
 }
 function lineCursor(text) {
@@ -107879,7 +107980,8 @@ function envLiterals(file2) {
         kind: "env-literal",
         at: { file: file2.path, line: idx + 1 },
         redacted: hit.redacted,
-        variable: m[1]
+        variable: m[1],
+        ...hit.localDemo && { localDemo: true }
       });
     }
   });
@@ -107897,8 +107999,8 @@ function extractSecrets(files, config2) {
     }
     if (!templateEnv && !LITERAL_KINDS.has(file2.kind)) continue;
     const hits = [];
-    for (const c of findCredentials(file2.text)) {
-      hits.push({ offset: c.offset, candidate: { kind: "code-literal", redacted: c.redacted } });
+    for (const { offset, ...credential } of findCredentials(file2.text)) {
+      hits.push({ offset, candidate: { kind: "code-literal", ...credential } });
     }
     if (file2.kind === "source") {
       let clientFile;

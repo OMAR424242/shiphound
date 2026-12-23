@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+
 // Fake Supabase credentials for tests. Every value is assembled at call time from
 // parts so the repository never contains a secret-shaped literal.
 
@@ -48,4 +50,17 @@ export function fakeAnonJwt() {
 /** @returns {string} */
 export function fakeSecretKey() {
   return 'sb_' + 'secret_' + filler(32);
+}
+
+/**
+ * The demo key every local Supabase stack shares, signed here with the CLI's published
+ * default JWT secret so that no key-shaped literal is stored.
+ * @returns {string}
+ */
+export function localDemoServiceRoleJwt() {
+  const header = b64url({ alg: 'HS256', typ: 'JWT' });
+  const payload = b64url({ iss: 'supabase-demo', role: 'service' + '_role', exp: 1983812996 });
+  const secret = 'super-secret-jwt-token-with-at-least-32-characters-long';
+  const signature = createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
+  return [header, payload, signature].join('.');
 }
