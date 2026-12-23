@@ -3,7 +3,6 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { supportsTypeStripping } from '../../scripts/node-support.mjs';
 import { ConfigError, loadConfig } from '../../src/core/config.js';
 
 let root: string;
@@ -79,6 +78,23 @@ describe('loadConfig file merging', () => {
 });
 
 describe('loadConfig errors', () => {
+  it('rejects a misspelled rule id and suggests the closest real one', async () => {
+    await writeCfg({ rules: { 'supabase/rls-disable': { enabled: false } } });
+    const err = await loadConfig({ root }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toContain(
+      'unknown rule "supabase/rls-disable" (did you mean "supabase/rls-disabled"?)',
+    );
+  });
+
+  it('lists the valid rule ids when nothing is close', async () => {
+    await writeCfg({ rules: { zzz: { severity: 'low' } } });
+    const err = await loadConfig({ root }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toContain('unknown rule "zzz"');
+    expect((err as Error).message).toContain('deps/not-found');
+  });
+
   it('rejects an unknown top-level key, naming key and file', async () => {
     await writeCfg({ unknownKey: 1 });
     const err = await loadConfig({ root }).catch((e: unknown) => e);
@@ -88,7 +104,7 @@ describe('loadConfig errors', () => {
   });
 
   it('rejects an unknown key inside a rules entry', async () => {
-    await writeCfg({ rules: { x: { severity: 'low', bogus: true } } });
+    await writeCfg({ rules: { 'supabase/public-bucket': { severity: 'low', bogus: true } } });
     const err = await loadConfig({ root }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConfigError);
     expect((err as Error).message).toContain('bogus');
@@ -99,8 +115,8 @@ describe('loadConfig errors', () => {
     const err = await loadConfig({ root }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConfigError);
     expect((err as Error).message).toContain('failOn');
-    await writeCfg({ rules: { x: { severity: 'urgent' } } });
-    await expect(loadConfig({ root })).rejects.toThrow(/rules\.x\.severity/);
+    await writeCfg({ rules: { 'supabase/public-bucket': { severity: 'urgent' } } });
+    await expect(loadConfig({ root })).rejects.toThrow(/rules\.supabase\/public-bucket\.severity/);
   });
 
   it('rejects empty glob and package strings', async () => {
@@ -147,14 +163,5 @@ describe('shiphound.schema.json', () => {
     const r = run('--check');
     expect(r.stderr).toBe('');
     expect(r.status).toBe(0);
-  });
-});
-
-describe('supportsTypeStripping', () => {
-  it('requires Node 22.18 or later', () => {
-    expect(supportsTypeStripping('22.17.0')).toBe(false);
-    expect(supportsTypeStripping('22.18.0')).toBe(true);
-    expect(supportsTypeStripping('24.0.0')).toBe(true);
-    expect(supportsTypeStripping('20.11.0')).toBe(false);
   });
 });

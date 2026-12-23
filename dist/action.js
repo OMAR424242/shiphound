@@ -105646,11 +105646,334 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
+// src/core/fingerprint.ts
+import { createHash } from "node:crypto";
+function fingerprint(ruleId, file2, key) {
+  return createHash("sha256").update(`${ruleId}\0${file2}\0${key}`).digest("hex").slice(0, 32);
+}
+
+// src/core/deps.ts
+var import_picomatch = __toESM(require_picomatch2(), 1);
+
+// src/registry/names.ts
+var NPM_PART = /^[a-z0-9-~][a-z0-9-._~]*$/;
+var PYPI_NAME = /^(?:[A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9])$/;
+function isValidNpmName(name) {
+  if (name.length < 1 || name.length > 214) return false;
+  let parts;
+  if (name.startsWith("@")) {
+    parts = name.slice(1).split("/");
+    if (parts.length !== 2) return false;
+  } else {
+    parts = [name];
+  }
+  return parts.every((p) => NPM_PART.test(p) && !p.includes(".."));
+}
+function isValidPypiName(name) {
+  return name.length <= 214 && PYPI_NAME.test(name);
+}
+function normalizePypiName(name) {
+  return name.toLowerCase().replace(/[-_.]+/g, "-");
+}
+
+// src/core/deps.ts
+function isAllowed(name, allowPackages, ecosystem = "npm") {
+  const norm = ecosystem === "pypi" ? normalizePypiName : (s) => s;
+  const target = norm(name);
+  return allowPackages.some((entry) => {
+    const p = norm(entry);
+    if (p === target) return true;
+    try {
+      return import_picomatch.default.isMatch(target, p, { dot: true });
+    } catch {
+      return false;
+    }
+  });
+}
+function registryLabel(eco) {
+  return eco === "npm" ? "npm" : "PyPI";
+}
+function depKey(d) {
+  return `${d.ecosystem}\0${d.name}`;
+}
+
+// src/rules/deps/not-found.ts
+var ID = "deps/not-found";
+var depsNotFound = {
+  id: ID,
+  title: "Dependency does not exist in the registry",
+  defaultSeverity: "high",
+  docs: "depsnot-found",
+  async check(model, ctx) {
+    const findings = [];
+    const results = /* @__PURE__ */ new Map();
+    for (const d of model.dependencies) {
+      if (isAllowed(d.name, ctx.config.allowPackages, d.ecosystem)) continue;
+      const key = depKey(d);
+      let missing = results.get(key);
+      if (missing === void 0) {
+        missing = (await ctx.registry.lookup(d.ecosystem, d.name)).status === "not-found";
+        results.set(key, missing);
+      }
+      if (!missing) continue;
+      findings.push({
+        ruleId: ID,
+        severity: "high",
+        message: `Package '${d.name}' does not exist on ${registryLabel(d.ecosystem)}; it may be hallucinated or misspelled.`,
+        file: d.at.file,
+        line: d.at.line,
+        fingerprint: fingerprint(ID, d.at.file, key),
+        hint: d.ecosystem === "npm" && d.name.startsWith("@") ? 'Private package? Add its scope to allowPackages (e.g. "@acme/*") or map it in .npmrc.' : "Remove it or fix the name. Never install a package suggested by an AI without checking it exists."
+      });
+    }
+    return findings;
+  }
+};
+
+// src/rules/deps/recently-published.ts
+var ID2 = "deps/recently-published";
+var DAY_MS = 864e5;
+var depsRecentlyPublished = {
+  id: ID2,
+  title: "Dependency was published very recently",
+  defaultSeverity: "medium",
+  docs: "depsrecently-published",
+  async check(model, ctx) {
+    const findings = [];
+    const min = ctx.config.minPackageAgeDays;
+    const created = /* @__PURE__ */ new Map();
+    for (const d of model.dependencies) {
+      if (isAllowed(d.name, ctx.config.allowPackages, d.ecosystem)) continue;
+      const key = depKey(d);
+      let createdAt = created.get(key);
+      if (createdAt === void 0) {
+        const r = await ctx.registry.lookup(d.ecosystem, d.name);
+        createdAt = r.status === "found" ? r.createdAt : null;
+        created.set(key, createdAt);
+      }
+      if (createdAt === null) continue;
+      const now = Date.now();
+      if (createdAt.getTime() <= now - min * DAY_MS) continue;
+      const n = Math.max(0, Math.floor((now - createdAt.getTime()) / DAY_MS));
+      findings.push({
+        ruleId: ID2,
+        severity: "medium",
+        message: `Package '${d.name}' was first published ${n} ${n === 1 ? "day" : "days"} ago on ${registryLabel(d.ecosystem)} (threshold: ${min} days).`,
+        file: d.at.file,
+        line: d.at.line,
+        fingerprint: fingerprint(ID2, d.at.file, key),
+        hint: "Check the publisher and source repository before installing; brand-new packages are a common slopsquatting vector."
+      });
+    }
+    return findings;
+  }
+};
+
+// src/rules/supabase/sql-ident.ts
+function ident(s) {
+  return /^[a-z_][a-z0-9_]*$/.test(s) ? s : `"${s.replaceAll('"', '""')}"`;
+}
+
+// src/rules/supabase/permissive-policy.ts
+var ID3 = "supabase/permissive-policy";
+var API_ROLES = /* @__PURE__ */ new Set(["anon", "authenticated", "public"]);
+var reachesApiRoles = (p) => p.roles.length === 0 || p.roles.some((r) => API_ROLES.has(r));
+function expressions(p) {
+  if (p.usingTrue && p.checkTrue) return "using and with check";
+  return p.usingTrue ? "using" : "with check";
+}
+var permissivePolicy = {
+  id: ID3,
+  title: "RLS policy allows everything",
+  defaultSeverity: "high",
+  docs: "supabasepermissive-policy",
+  check(model) {
+    const findings = [];
+    for (const p of model.schema.policies) {
+      if (!p.permissive || !(p.usingTrue || p.checkTrue) || !reachesApiRoles(p)) continue;
+      const command = p.command === "all" ? "ALL commands" : p.command.toUpperCase();
+      const roles = p.roles.length === 0 ? "PUBLIC" : [...p.roles].sort().map((r) => r === "public" ? "PUBLIC" : r).join(", ");
+      findings.push({
+        ruleId: ID3,
+        severity: p.command === "select" ? "medium" : "high",
+        message: `Policy "${p.name.replaceAll('"', '""')}" on ${ident(p.schema)}.${ident(p.table)} allows ${command} to ${roles} with an always-true ${expressions(p)} expression.`,
+        file: p.at.file,
+        line: p.at.line,
+        fingerprint: fingerprint(ID3, p.at.file, `${p.schema}\0${p.table}\0${p.name}`),
+        hint: "Replace true with an ownership check, e.g. using ((select auth.uid()) = user_id)."
+      });
+    }
+    return findings;
+  }
+};
+
+// src/rules/supabase/public-bucket.ts
+var ID4 = "supabase/public-bucket";
+var UNKNOWN = "(unknown)";
+var publicBucket = {
+  id: ID4,
+  title: "Storage bucket is public",
+  defaultSeverity: "medium",
+  docs: "supabasepublic-bucket",
+  check(model) {
+    const findings = [];
+    for (const b of model.schema.buckets) {
+      if (!b.public) continue;
+      const unknown2 = b.id === UNKNOWN;
+      findings.push({
+        ruleId: ID4,
+        severity: "medium",
+        message: unknown2 ? "A storage bucket is made public here, but its id could not be determined." : `Storage bucket '${b.id}' is public: anyone with the URL can read its files.`,
+        file: b.at.file,
+        line: b.at.line,
+        fingerprint: fingerprint(ID4, b.at.file, unknown2 ? `${UNKNOWN}\0${b.at.line}` : b.id),
+        hint: "Make the bucket private and serve files through signed URLs or storage policies."
+      });
+    }
+    return findings;
+  }
+};
+
+// src/rules/supabase/rls-disabled.ts
+var ID5 = "supabase/rls-disabled";
+function describe3(t, qualified) {
+  if (t.grantedTo.size > 0) {
+    const roles = [...t.grantedTo].sort().map((r) => r === "public" ? "PUBLIC" : r).join(", ");
+    return {
+      severity: "critical",
+      message: `Table ${qualified} has row-level security disabled and is granted to ${roles} (reachable through the Data API).`
+    };
+  }
+  if (t.defaultsRevoked) {
+    return {
+      severity: "low",
+      message: `Table ${qualified} has row-level security disabled, but Data API access appears revoked.`
+    };
+  }
+  return {
+    severity: "high",
+    message: `Table ${qualified} has row-level security disabled; on projects that auto-grant new tables it is readable with the public key.`
+  };
+}
+var rlsDisabled = {
+  id: ID5,
+  title: "Row-level security disabled on an exposed table",
+  defaultSeverity: "high",
+  docs: "supabaserls-disabled",
+  check(model, ctx) {
+    const findings = [];
+    for (const t of model.schema.tables.values()) {
+      if (t.rlsEnabled || !ctx.config.exposedSchemas.includes(t.schema)) continue;
+      const qualified = `${ident(t.schema)}.${ident(t.name)}`;
+      const { severity: severity2, message } = describe3(t, qualified);
+      findings.push({
+        ruleId: ID5,
+        severity: severity2,
+        message,
+        file: t.at.file,
+        line: t.at.line,
+        fingerprint: fingerprint(ID5, t.at.file, `${t.schema}\0${t.name}`),
+        hint: `alter table ${qualified} enable row level security;`
+      });
+    }
+    return findings;
+  }
+};
+
+// src/rules/supabase/service-role-shared.ts
+function secretFindings(ruleId, kind, model, describe5, hint) {
+  const seen = /* @__PURE__ */ new Map();
+  const findings = [];
+  for (const c of model.secrets) {
+    if (c.kind !== kind) continue;
+    const group = `${c.at.file}\0${c.variable ?? ""}`;
+    const n = seen.get(group) ?? 0;
+    seen.set(group, n + 1);
+    findings.push({
+      ruleId,
+      severity: "critical",
+      message: describe5(c),
+      file: c.at.file,
+      line: c.at.line,
+      fingerprint: fingerprint(ruleId, c.at.file, `${kind}\0${c.variable ?? ""}\0${n}`),
+      hint
+    });
+  }
+  return findings;
+}
+
+// src/rules/supabase/service-role-in-client.ts
+var ID6 = "supabase/service-role-in-client";
+var serviceRoleInClient = {
+  id: ID6,
+  title: "Service-role key referenced in client code",
+  defaultSeverity: "critical",
+  docs: "supabaseservice-role-in-client",
+  check(model) {
+    return secretFindings(
+      ID6,
+      "client-ref",
+      model,
+      (c) => `${c.variable ?? c.redacted} is referenced in client-side code; a service-role key must never reach the browser.`,
+      "Use the service-role key only in server code (API routes, server actions, edge functions); use the publishable/anon key in the browser."
+    );
+  }
+};
+
+// src/rules/supabase/service-role-in-code.ts
+var ID7 = "supabase/service-role-in-code";
+var serviceRoleInCode = {
+  id: ID7,
+  title: "Service-role key hard-coded in source",
+  defaultSeverity: "critical",
+  docs: "supabaseservice-role-in-code",
+  check(model) {
+    return secretFindings(
+      ID7,
+      "code-literal",
+      model,
+      (c) => `A Supabase service-role key (${c.redacted}) is hard-coded here; it bypasses row-level security.`,
+      "Rotate this key in the Supabase dashboard now, then load it from a server-only environment variable."
+    );
+  }
+};
+
+// src/rules/supabase/service-role-in-env.ts
+var ID8 = "supabase/service-role-in-env";
+var serviceRoleInEnv = {
+  id: ID8,
+  title: "Service-role key in an env file git would commit",
+  defaultSeverity: "critical",
+  docs: "supabaseservice-role-in-env",
+  check(model) {
+    return secretFindings(
+      ID8,
+      "env-literal",
+      model,
+      (c) => `A Supabase service-role key (${c.redacted}) is in this env file, which is tracked or not gitignored${c.variable ? ` as ${c.variable}` : ""}.`,
+      "Rotate this key in the Supabase dashboard now, then load it from a server-only environment variable."
+    );
+  }
+};
+
+// src/rules/index.ts
+var allRules = [
+  rlsDisabled,
+  permissivePolicy,
+  publicBucket,
+  serviceRoleInCode,
+  serviceRoleInClient,
+  serviceRoleInEnv,
+  depsNotFound,
+  depsRecentlyPublished
+];
+
 // src/core/config.ts
 var ConfigError = class extends Error {
   name = "ConfigError";
 };
 var CONFIG_FILE_NAME = "shiphound.config.json";
+var ruleIds = allRules.map((r) => r.id);
 var severity = external_exports.enum(["critical", "high", "medium", "low"]);
 var globs = external_exports.array(external_exports.string());
 var nonEmptyGlobs = external_exports.array(external_exports.string().min(1));
@@ -105663,8 +105986,8 @@ var configFileSchema = external_exports.strictObject({
   clientGlobs: nonEmptyGlobs.optional().describe("Glob patterns of files treated as client code."),
   serverGlobs: nonEmptyGlobs.optional().describe("Glob patterns of files treated as server code."),
   allowPackages: nonEmptyGlobs.optional().describe("Package names or globs exempt from package checks."),
-  rules: external_exports.record(
-    external_exports.string(),
+  rules: external_exports.partialRecord(
+    external_exports.enum(ruleIds),
     external_exports.strictObject({
       enabled: external_exports.boolean().optional(),
       severity: severity.optional()
@@ -105691,10 +106014,30 @@ function defaults() {
     rules: {}
   };
 }
+function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const substitution = prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
+      row.push(Math.min(prev[j] + 1, row[j - 1] + 1, substitution));
+    }
+    prev = row;
+  }
+  return prev[b.length];
+}
+var MAX_TYPO_DISTANCE = 3;
+var MAX_ID_LENGTH = 100;
+function unknownRule(key) {
+  const id = key.length > MAX_ID_LENGTH ? `${key.slice(0, MAX_ID_LENGTH)}...` : key;
+  const [closest] = ruleIds.map((known) => ({ known, distance: editDistance(id, known) })).sort((a, b) => a.distance - b.distance);
+  return closest && closest.distance <= MAX_TYPO_DISTANCE ? `unknown rule "${id}" (did you mean "${closest.known}"?)` : `unknown rule "${id}" (valid rules: ${ruleIds.join(", ")})`;
+}
 function formatIssues(error62) {
   return error62.issues.map((issue2) => {
     const base = issue2.path.map(String).join(".");
     if (issue2.code === "unrecognized_keys") {
+      if (base === "rules") return issue2.keys.map(unknownRule).join("; ");
       return issue2.keys.map((k) => `unknown key "${base ? `${base}.${k}` : k}"`).join(", ");
     }
     return `${base || "(root)"}: ${issue2.message}`;
@@ -105857,59 +106200,8 @@ function renderSummary(report) {
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve as resolve3 } from "node:path";
 
-// src/core/fingerprint.ts
-import { createHash } from "node:crypto";
-function fingerprint(ruleId, file2, key) {
-  return createHash("sha256").update(`${ruleId}\0${file2}\0${key}`).digest("hex").slice(0, 32);
-}
-
-// src/core/deps.ts
-var import_picomatch = __toESM(require_picomatch2(), 1);
-
-// src/registry/names.ts
-var NPM_PART = /^[a-z0-9-~][a-z0-9-._~]*$/;
-var PYPI_NAME = /^(?:[A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9])$/;
-function isValidNpmName(name) {
-  if (name.length < 1 || name.length > 214) return false;
-  let parts;
-  if (name.startsWith("@")) {
-    parts = name.slice(1).split("/");
-    if (parts.length !== 2) return false;
-  } else {
-    parts = [name];
-  }
-  return parts.every((p) => NPM_PART.test(p) && !p.includes(".."));
-}
-function isValidPypiName(name) {
-  return name.length <= 214 && PYPI_NAME.test(name);
-}
-function normalizePypiName(name) {
-  return name.toLowerCase().replace(/[-_.]+/g, "-");
-}
-
-// src/core/deps.ts
-function isAllowed(name, allowPackages, ecosystem = "npm") {
-  const norm = ecosystem === "pypi" ? normalizePypiName : (s) => s;
-  const target = norm(name);
-  return allowPackages.some((entry) => {
-    const p = norm(entry);
-    if (p === target) return true;
-    try {
-      return import_picomatch.default.isMatch(target, p, { dot: true });
-    } catch {
-      return false;
-    }
-  });
-}
-function registryLabel(eco) {
-  return eco === "npm" ? "npm" : "PyPI";
-}
-function depKey(d) {
-  return `${d.ecosystem}\0${d.name}`;
-}
-
 // src/core/engine.ts
-function describe3(err) {
+function describe4(err) {
   try {
     const msg = err?.message;
     if (msg !== void 0 && msg !== null) return String(msg);
@@ -105928,7 +106220,7 @@ function ruleError(id, err) {
     file: ".",
     line: 1,
     diagnostic: true,
-    message: `rule ${id} crashed: ${sanitize(describe3(err))}`,
+    message: `rule ${id} crashed: ${sanitize(describe4(err))}`,
     fingerprint: fingerprint("rule-error", ".", id)
   };
 }
@@ -108336,277 +108628,6 @@ function renderSarif(report, rules, opts) {
     ]
   };
 }
-
-// src/rules/deps/not-found.ts
-var ID = "deps/not-found";
-var depsNotFound = {
-  id: ID,
-  title: "Dependency does not exist in the registry",
-  defaultSeverity: "high",
-  docs: "depsnot-found",
-  async check(model, ctx) {
-    const findings = [];
-    const results = /* @__PURE__ */ new Map();
-    for (const d of model.dependencies) {
-      if (isAllowed(d.name, ctx.config.allowPackages, d.ecosystem)) continue;
-      const key = depKey(d);
-      let missing = results.get(key);
-      if (missing === void 0) {
-        missing = (await ctx.registry.lookup(d.ecosystem, d.name)).status === "not-found";
-        results.set(key, missing);
-      }
-      if (!missing) continue;
-      findings.push({
-        ruleId: ID,
-        severity: "high",
-        message: `Package '${d.name}' does not exist on ${registryLabel(d.ecosystem)}; it may be hallucinated or misspelled.`,
-        file: d.at.file,
-        line: d.at.line,
-        fingerprint: fingerprint(ID, d.at.file, key),
-        hint: d.ecosystem === "npm" && d.name.startsWith("@") ? 'Private package? Add its scope to allowPackages (e.g. "@acme/*") or map it in .npmrc.' : "Remove it or fix the name. Never install a package suggested by an AI without checking it exists."
-      });
-    }
-    return findings;
-  }
-};
-
-// src/rules/deps/recently-published.ts
-var ID2 = "deps/recently-published";
-var DAY_MS = 864e5;
-var depsRecentlyPublished = {
-  id: ID2,
-  title: "Dependency was published very recently",
-  defaultSeverity: "medium",
-  docs: "depsrecently-published",
-  async check(model, ctx) {
-    const findings = [];
-    const min = ctx.config.minPackageAgeDays;
-    const created = /* @__PURE__ */ new Map();
-    for (const d of model.dependencies) {
-      if (isAllowed(d.name, ctx.config.allowPackages, d.ecosystem)) continue;
-      const key = depKey(d);
-      let createdAt = created.get(key);
-      if (createdAt === void 0) {
-        const r = await ctx.registry.lookup(d.ecosystem, d.name);
-        createdAt = r.status === "found" ? r.createdAt : null;
-        created.set(key, createdAt);
-      }
-      if (createdAt === null) continue;
-      const now = Date.now();
-      if (createdAt.getTime() <= now - min * DAY_MS) continue;
-      const n = Math.max(0, Math.floor((now - createdAt.getTime()) / DAY_MS));
-      findings.push({
-        ruleId: ID2,
-        severity: "medium",
-        message: `Package '${d.name}' was first published ${n} ${n === 1 ? "day" : "days"} ago on ${registryLabel(d.ecosystem)} (threshold: ${min} days).`,
-        file: d.at.file,
-        line: d.at.line,
-        fingerprint: fingerprint(ID2, d.at.file, key),
-        hint: "Check the publisher and source repository before installing; brand-new packages are a common slopsquatting vector."
-      });
-    }
-    return findings;
-  }
-};
-
-// src/rules/supabase/sql-ident.ts
-function ident(s) {
-  return /^[a-z_][a-z0-9_]*$/.test(s) ? s : `"${s.replaceAll('"', '""')}"`;
-}
-
-// src/rules/supabase/permissive-policy.ts
-var ID3 = "supabase/permissive-policy";
-var API_ROLES = /* @__PURE__ */ new Set(["anon", "authenticated", "public"]);
-var reachesApiRoles = (p) => p.roles.length === 0 || p.roles.some((r) => API_ROLES.has(r));
-function expressions(p) {
-  if (p.usingTrue && p.checkTrue) return "using and with check";
-  return p.usingTrue ? "using" : "with check";
-}
-var permissivePolicy = {
-  id: ID3,
-  title: "RLS policy allows everything",
-  defaultSeverity: "high",
-  docs: "supabasepermissive-policy",
-  check(model) {
-    const findings = [];
-    for (const p of model.schema.policies) {
-      if (!p.permissive || !(p.usingTrue || p.checkTrue) || !reachesApiRoles(p)) continue;
-      const command = p.command === "all" ? "ALL commands" : p.command.toUpperCase();
-      const roles = p.roles.length === 0 ? "PUBLIC" : [...p.roles].sort().map((r) => r === "public" ? "PUBLIC" : r).join(", ");
-      findings.push({
-        ruleId: ID3,
-        severity: p.command === "select" ? "medium" : "high",
-        message: `Policy "${p.name.replaceAll('"', '""')}" on ${ident(p.schema)}.${ident(p.table)} allows ${command} to ${roles} with an always-true ${expressions(p)} expression.`,
-        file: p.at.file,
-        line: p.at.line,
-        fingerprint: fingerprint(ID3, p.at.file, `${p.schema}\0${p.table}\0${p.name}`),
-        hint: "Replace true with an ownership check, e.g. using ((select auth.uid()) = user_id)."
-      });
-    }
-    return findings;
-  }
-};
-
-// src/rules/supabase/public-bucket.ts
-var ID4 = "supabase/public-bucket";
-var UNKNOWN = "(unknown)";
-var publicBucket = {
-  id: ID4,
-  title: "Storage bucket is public",
-  defaultSeverity: "medium",
-  docs: "supabasepublic-bucket",
-  check(model) {
-    const findings = [];
-    for (const b of model.schema.buckets) {
-      if (!b.public) continue;
-      const unknown2 = b.id === UNKNOWN;
-      findings.push({
-        ruleId: ID4,
-        severity: "medium",
-        message: unknown2 ? "A storage bucket is made public here, but its id could not be determined." : `Storage bucket '${b.id}' is public: anyone with the URL can read its files.`,
-        file: b.at.file,
-        line: b.at.line,
-        fingerprint: fingerprint(ID4, b.at.file, unknown2 ? `${UNKNOWN}\0${b.at.line}` : b.id),
-        hint: "Make the bucket private and serve files through signed URLs or storage policies."
-      });
-    }
-    return findings;
-  }
-};
-
-// src/rules/supabase/rls-disabled.ts
-var ID5 = "supabase/rls-disabled";
-function describe4(t, qualified) {
-  if (t.grantedTo.size > 0) {
-    const roles = [...t.grantedTo].sort().map((r) => r === "public" ? "PUBLIC" : r).join(", ");
-    return {
-      severity: "critical",
-      message: `Table ${qualified} has row-level security disabled and is granted to ${roles} (reachable through the Data API).`
-    };
-  }
-  if (t.defaultsRevoked) {
-    return {
-      severity: "low",
-      message: `Table ${qualified} has row-level security disabled, but Data API access appears revoked.`
-    };
-  }
-  return {
-    severity: "high",
-    message: `Table ${qualified} has row-level security disabled; on projects that auto-grant new tables it is readable with the public key.`
-  };
-}
-var rlsDisabled = {
-  id: ID5,
-  title: "Row-level security disabled on an exposed table",
-  defaultSeverity: "high",
-  docs: "supabaserls-disabled",
-  check(model, ctx) {
-    const findings = [];
-    for (const t of model.schema.tables.values()) {
-      if (t.rlsEnabled || !ctx.config.exposedSchemas.includes(t.schema)) continue;
-      const qualified = `${ident(t.schema)}.${ident(t.name)}`;
-      const { severity: severity2, message } = describe4(t, qualified);
-      findings.push({
-        ruleId: ID5,
-        severity: severity2,
-        message,
-        file: t.at.file,
-        line: t.at.line,
-        fingerprint: fingerprint(ID5, t.at.file, `${t.schema}\0${t.name}`),
-        hint: `alter table ${qualified} enable row level security;`
-      });
-    }
-    return findings;
-  }
-};
-
-// src/rules/supabase/service-role-shared.ts
-function secretFindings(ruleId, kind, model, describe5, hint) {
-  const seen = /* @__PURE__ */ new Map();
-  const findings = [];
-  for (const c of model.secrets) {
-    if (c.kind !== kind) continue;
-    const group = `${c.at.file}\0${c.variable ?? ""}`;
-    const n = seen.get(group) ?? 0;
-    seen.set(group, n + 1);
-    findings.push({
-      ruleId,
-      severity: "critical",
-      message: describe5(c),
-      file: c.at.file,
-      line: c.at.line,
-      fingerprint: fingerprint(ruleId, c.at.file, `${kind}\0${c.variable ?? ""}\0${n}`),
-      hint
-    });
-  }
-  return findings;
-}
-
-// src/rules/supabase/service-role-in-client.ts
-var ID6 = "supabase/service-role-in-client";
-var serviceRoleInClient = {
-  id: ID6,
-  title: "Service-role key referenced in client code",
-  defaultSeverity: "critical",
-  docs: "supabaseservice-role-in-client",
-  check(model) {
-    return secretFindings(
-      ID6,
-      "client-ref",
-      model,
-      (c) => `${c.variable ?? c.redacted} is referenced in client-side code; a service-role key must never reach the browser.`,
-      "Use the service-role key only in server code (API routes, server actions, edge functions); use the publishable/anon key in the browser."
-    );
-  }
-};
-
-// src/rules/supabase/service-role-in-code.ts
-var ID7 = "supabase/service-role-in-code";
-var serviceRoleInCode = {
-  id: ID7,
-  title: "Service-role key hard-coded in source",
-  defaultSeverity: "critical",
-  docs: "supabaseservice-role-in-code",
-  check(model) {
-    return secretFindings(
-      ID7,
-      "code-literal",
-      model,
-      (c) => `A Supabase service-role key (${c.redacted}) is hard-coded here; it bypasses row-level security.`,
-      "Rotate this key in the Supabase dashboard now, then load it from a server-only environment variable."
-    );
-  }
-};
-
-// src/rules/supabase/service-role-in-env.ts
-var ID8 = "supabase/service-role-in-env";
-var serviceRoleInEnv = {
-  id: ID8,
-  title: "Service-role key in an env file git would commit",
-  defaultSeverity: "critical",
-  docs: "supabaseservice-role-in-env",
-  check(model) {
-    return secretFindings(
-      ID8,
-      "env-literal",
-      model,
-      (c) => `A Supabase service-role key (${c.redacted}) is in this env file, which is tracked or not gitignored${c.variable ? ` as ${c.variable}` : ""}.`,
-      "Rotate this key in the Supabase dashboard now, then load it from a server-only environment variable."
-    );
-  }
-};
-
-// src/rules/index.ts
-var allRules = [
-  rlsDisabled,
-  permissivePolicy,
-  publicBucket,
-  serviceRoleInCode,
-  serviceRoleInClient,
-  serviceRoleInEnv,
-  depsNotFound,
-  depsRecentlyPublished
-];
 
 // src/scan.ts
 var UsageError = class extends Error {

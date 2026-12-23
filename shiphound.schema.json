@@ -65,7 +65,17 @@
       "description": "Per-rule overrides keyed by rule id.",
       "type": "object",
       "propertyNames": {
-        "type": "string"
+        "type": "string",
+        "enum": [
+          "supabase/rls-disabled",
+          "supabase/permissive-policy",
+          "supabase/public-bucket",
+          "supabase/service-role-in-code",
+          "supabase/service-role-in-client",
+          "supabase/service-role-in-env",
+          "deps/not-found",
+          "deps/recently-published"
+        ]
       },
       "additionalProperties": {
         "type": "object",

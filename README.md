@@ -287,7 +287,7 @@ Add a rule in 3 steps:
 
 `npm run ci` runs lint, formatting, type checks, tests, the build, and checks that the schema and the README rule table are up to date. A test fails if a rule has no README section.
 
-Node >= 22.18 is needed to run `npm run ci` (the scripts rely on built-in TypeScript type stripping). End users of the CLI and the Action need Node >= 22.
+Node >= 22 is needed to run `npm run ci`, the CLI and the Action.
 
 ## License
 
